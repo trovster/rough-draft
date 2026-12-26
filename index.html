@@ -7,17 +7,62 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Rough Draft" />
+    <meta name="application-name" content="Rough Draft" />
     <meta name="theme-color" content="#f6f3ea" />
     <meta name="description" content="No perfect lines, only faster ones." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Rough Draft" />
     <meta property="og:title" content="Rough Draft" />
     <meta property="og:description" content="No perfect lines, only faster ones." />
     <meta property="og:url" content="__SITE_URL__" />
+    <meta property="og:image" content="__SITE_URL__assets/img/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Rough Draft: No perfect lines, only faster ones. A small red rally car sliding through a pencil-drawn pine wood." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Rough Draft" />
+    <meta name="twitter:description" content="No perfect lines, only faster ones." />
+    <meta name="twitter:image" content="__SITE_URL__assets/img/og-image.jpg" />
+    <meta name="twitter:image:alt" content="Rough Draft: No perfect lines, only faster ones. A small red rally car sliding through a pencil-drawn pine wood." />
     <link rel="canonical" href="__SITE_URL__" />
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%assets/ui/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%assets/ui/apple-touch-icon.png" />
     <link rel="manifest" href="%BASE_URL%site.webmanifest" />
+    <style>
+      /* Loading screen. The game dismisses it: #splash.classList.add('done') */
+      #splash { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; background: #f6f3ea; text-align: center; transition: opacity 0.4s, visibility 0.4s; }
+      .standalone #splash { position: absolute; height: var(--app-h, 100%); }
+      #splash.done { opacity: 0; visibility: hidden; pointer-events: none; }
+      #splash img { display: block; width: min(80vw, 520px, 120vh); height: auto; }
+      #splash p { max-width: 30em; margin: 1em; }
+    </style>
+    <script>
+      // iPhones zoom in on a quick second tap, whatever touch-action, dblclick or the viewport tag say. Only cancelling the tap
+      // stops it. That loses its click, so pass one on if it was on a control. Text boxes and menus are left alone.
+      {
+        let last = -1000, cancelled = false
+        const control = (e) => e.target.closest('button, a, label, input, select, textarea')
+        addEventListener('touchstart', (e) => {
+          cancelled = e.timeStamp - last < 400 && e.cancelable && !control(e)?.matches('select, textarea, input:not([type=radio])')
+          if (cancelled) e.preventDefault()
+        }, { passive: false })
+        addEventListener('touchend', (e) => {
+          last = e.cancelable ? e.timeStamp : -1000 // not after a scroll, so quick flicks still scroll
+          if (!cancelled) return
+          e.preventDefault()
+          const touch = e.changedTouches[0], on = control(e)
+          if (on && !on.disabled && on.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+            on.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+          }
+        }, { passive: false })
+      }
+    </script>
     <title>Rough Draft</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app"><canvas></canvas></div>
+    <div id="splash"><img src="%BASE_URL%assets/ui/logo.webp" width="1200" height="574" alt="Rough Draft" /><p></p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

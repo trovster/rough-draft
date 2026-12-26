@@ -1,0 +1,45 @@
+import type { Road } from './Road'
+import { Vehicle } from './Vehicle'
+import type { DriveInput, Ground } from './Vehicle'
+
+export const START = 8, PENALTY = 5
+export const finish = (road: Road) => road.length - road.stage.runoff
+const IDLE: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 }, STOP: DriveInput = { ...IDLE, brake: 1 }
+
+/** One go at a stage: the countdown, the clock, how far along it is, and getting back on the road. */
+export class Run {
+  readonly car = new Vehicle()
+  readonly road: Road
+  state: 'countdown' | 'driving' | 'finished' = 'countdown'
+  /** Seconds to the start, then on the clock, with penalties. */
+  countdown = 3
+  time = 0
+  resets = 0
+  s = START
+  private world: Ground
+  private lost = 0
+  constructor(road: Road, world: Ground, countdown = 3) { this.road = road; this.world = world; this.countdown = countdown; this.place(START) }
+
+  get toGo() { return Math.max(0, finish(this.road) - this.s) }
+  get progress() { return 1 - this.toGo / (finish(this.road) - START) }
+
+  private place(s: number) { const p = this.road.at(s); this.s = s; this.lost = 0; this.car.reset(p.x, this.road.heightAt(p.x, p.z), p.z, p.heading) }
+  /** Back on the road where it left, facing the right way, for five seconds. */
+  recover() {
+    if (this.state !== 'driving') return
+    this.place(this.s); this.time += PENALTY; this.resets++
+  }
+  step(dt: number, input: DriveInput) {
+    if (this.state === 'countdown' && (this.countdown -= dt) <= 0) this.state = 'driving'
+    const car = this.car
+    car.step(dt, this.state === 'countdown' ? { ...IDLE, handbrake: 1 } : this.state === 'finished' ? car.speed > 0.8 ? STOP : { ...IDLE, handbrake: 1 } : input, this.world)
+    if (this.state !== 'driving') return
+    this.time += dt
+    const near = this.road.near(car.position.x, car.position.z), here = near && Math.abs(near.s - this.s) < 40 // the other leg of a hairpin doesn't count
+    if (here) this.s = near.s
+    if (this.s >= finish(this.road)) { this.state = 'finished'; return }
+    this.lost = !here || car.up.y < 0.35 || (input.throttle > 0 && car.speed < 0.6) ? this.lost + dt : 0
+    if (this.lost > 3) this.recover()
+  }
+}
+export const clock = (t: number) => `${Math.floor(t / 60)}:${(Math.floor(t * 100) / 100 % 60).toFixed(2).padStart(5, '0')}`
