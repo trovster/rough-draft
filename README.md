@@ -1,8 +1,8 @@
 # Rough Draft
 
-"No perfect lines, only faster ones."
+> **No perfect lines, only faster ones.**
 
-Playable at https://rough-draft.games.trovster.com. See PLAN.md for the design.
+Not built yet. It will be playable at https://rough-draft.games.trovster.com
 
 ```bash
 npm install
