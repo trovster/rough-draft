@@ -1,0 +1,12 @@
+{
+  "name": "Rough Draft",
+  "short_name": "Rough Draft",
+  "description": "No perfect lines, only faster ones.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f3ea",
+  "theme_color": "#f6f3ea",
+  "icons": []
+}
