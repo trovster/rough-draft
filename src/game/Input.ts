@@ -15,7 +15,8 @@ export class Input {
   constructor() {
     addEventListener('keydown', e => {
       const c = KEYS[e.code]
-      if (!c || e.metaKey || e.ctrlKey || e.altKey || e.code === 'Space' && e.target instanceof HTMLButtonElement) return
+      // The menus' own controls keep their keys, except the one that leaves the menu
+      if (!c || e.metaKey || e.ctrlKey || e.altKey || e.code !== 'Escape' && e.target instanceof HTMLElement && e.target.matches('input, select') || e.code === 'Space' && e.target instanceof HTMLButtonElement) return
       e.preventDefault()
       if (!e.repeat) this.press(c, e.code)
     })

@@ -37,6 +37,15 @@ export class Cameras {
     c.fov = lerp(c.fov, 50 + pace * 12 + tall * 14, ease(3)); c.updateProjectionMatrix()
   }
 
+  /** Walks round the car, clear of the controls: they are on the left, or along the bottom of a tall screen. */
+  around(position: Vector3, angle: number) {
+    const c = this.camera, tall = c.aspect < 1.1, away = 4.8
+    this.spot = null
+    c.position.set(position.x + Math.sin(angle) * away, position.y + 0.95, position.z + Math.cos(angle) * away); c.lookAt(position.x, position.y + 0.2, position.z)
+    c.setViewOffset(c.aspect, 1, tall ? 0 : -c.aspect * 0.17, tall ? 0.2 : 0, c.aspect, 1)
+    c.fov = 2 * Math.atan(tall ? 0.42 / c.aspect : Math.max(0.3, 0.61 / c.aspect)) * 57.3; c.updateProjectionMatrix() // the whole car, from any side
+  }
+
   /** A row of cameras beside the road, each low on the far side of the next bit of action. */
   trackside(position: Vector3, s: number) {
     const c = this.camera

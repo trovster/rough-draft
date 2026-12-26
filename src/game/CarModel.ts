@@ -5,13 +5,14 @@ import type { Texture } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CAR } from '../sim/Vehicle'
 import { clamp, lerp } from '../sim/maths'
-import { COLOUR, inkMaterial } from './Ink'
+import type { Pace } from '../sim/Notes'
+import { COLOUR, inkMaterial, repaint } from './Ink'
 
 /**
  * A small sixties rally car, after ZJ's "Quill - Mini cooper 1275S RALLY" (CC Attribution, linked in the README) but drawn from scratch:
  * round lights, four more across the grille, upright cabin, white roof, wheels at the corners. Metres, nose to +z, wheels on y = 0.
  */
-const RED = COLOUR.red, NOSE = 1.49, TAIL = -1.5, AXLE = 1.02, MIDDLE = 0.52, RIM_Y = 1.28
+const PAINT = { fill: COLOUR.red, paint: true }, NOSE = 1.49, TAIL = -1.5, AXLE = 1.02, MIDDLE = 0.52, RIM_Y = 1.28
 
 /** A rounded square's edge: how far across it reaches at t, from -1 to 1. A higher n has tighter corners. */
 const round = (t: number, n: number) => Math.max(0, 1 - Math.min(1, Math.abs(t)) ** n) ** (1 / n)
@@ -106,34 +107,37 @@ const tube = (points: Vector3[], r: number, closed = false, sides = 7) => new Tu
 const disc = (r: number, depth: number, x: number, y: number, z: number, sides = 26) => new CylinderGeometry(r, r, depth, sides).rotateX(Math.PI / 2).translate(x, y, z)
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z)
 
-/** Lettering for plates and doors. Redrawn once the font has loaded. */
+/** Redraws the lettering on every part, once the font has loaded or the number changes. */
+const redraw: (() => void)[] = []
 function lettering(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), c = canvas.getContext('2d')!, t = new CanvasTexture(canvas)
   t.colorSpace = SRGBColorSpace; t.anisotropy = 8
   const paint = () => { c.setTransform(1, 0, 0, 1, 0, 0); c.textAlign = 'center'; c.textBaseline = 'middle'; draw(c); t.needsUpdate = true }
-  paint(); void document.fonts.load("italic 800 80px 'Barlow Condensed'").then(paint)
+  paint(); redraw.push(paint); void document.fonts.load("italic 800 80px 'Barlow Condensed'").then(paint)
   return t
 }
 const write = (c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, colour: string, wide?: number) => { c.font = `italic 800 ${size}px 'Barlow Condensed', sans-serif`; c.fillStyle = colour; c.fillText(text, x, y, wide) }
 
 /** Collects parts and joins those with the same colour into one mesh. Every part keeps its own outline. */
 class Kit {
-  private parts = new Map<string, { fill?: string; map?: Texture; list: BufferGeometry[] }>()
+  /** What the bodywork is painted with. */
+  readonly paint = inkMaterial({ fill: COLOUR.red, moving: true, id: 40 })
+  private parts = new Map<string, { fill?: string; map?: Texture; paint: boolean; list: BufferGeometry[] }>()
   private count = 0
   private panel = 0
-  add(g: BufferGeometry, { fill, map, tone = 0, thin = false }: { fill?: string; map?: Texture; tone?: number; thin?: boolean } = {}) {
+  add(g: BufferGeometry, { fill, map, tone = 0, thin = false, paint = false }: { fill?: string; map?: Texture; tone?: number; thin?: boolean; paint?: boolean } = {}) {
     const flat = g.index ? g.toNonIndexed() : g, n = flat.attributes.position.count
     if (thin) this.panel++; else { this.count++; this.panel = 0 } // a thin part belongs to the one before it, so only a light line goes round it
     const ink = new Float32Array(n * 2).map((_, i) => i % 2 ? tone : this.panel)
     flat.setAttribute('ink', new BufferAttribute(ink, 2)); flat.setAttribute('inkEach', new BufferAttribute(new Float32Array(n).fill(this.count), 1))
     for (const k of Object.keys(flat.attributes)) if (!['position', 'normal', 'uv', 'ink', 'inkEach'].includes(k)) flat.deleteAttribute(k)
-    const key = `${fill}${map?.uuid}`, part = this.parts.get(key) ?? { fill, map, list: [] }
+    const key = `${fill}${map?.uuid}${paint}`, part = this.parts.get(key) ?? { fill, map, paint, list: [] }
     part.list.push(flat); this.parts.set(key, part)
   }
   build() {
     const group = new Group()
-    for (const { fill, map, list } of this.parts.values()) {
-      const mesh = new Mesh(mergeGeometries(list), inkMaterial({ fill, map, moving: true, id: 40 }))
+    for (const { fill, map, paint, list } of this.parts.values()) {
+      const mesh = new Mesh(mergeGeometries(list), paint ? this.paint : inkMaterial({ fill, map, moving: true, id: 40 }))
       mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh)
     }
     return group
@@ -152,16 +156,18 @@ function wheel(kit: Kit, turn = (g: BufferGeometry) => g.rotateZ(-Math.PI / 2)) 
   kit.add(turn(new CylinderGeometry(0.02, 0.02, 0.05, 8).translate(0, w * 0.76, 0)), { tone: 0.7, thin: true })
 }
 
-export interface CarModel { root: Group; body: Group; wheels: Group[]; aerial: Mesh }
-export function carModel(number = '27'): CarModel {
+/** `number` is always two digits, from 00 to 99. */
+export interface Livery { colour: Pace; number: string }
+export interface CarModel { root: Group; body: Group; wheels: Group[]; aerial: Mesh; paint(livery: Livery): void }
+export function carModel(livery: Livery): CarModel {
   const kit = new Kit(), glass = { tone: 0.42 }, chrome = { fill: COLOUR.white }, side = (f: (s: 1 | -1, side: Side) => void) => { f(1, 'left'); f(-1, 'right') }
   const lay = (solid: typeof inBody, s: Side, shape: ReturnType<typeof rect>, look: Parameters<Kit['add']>[1], options?: Parameters<typeof panel>[3]) => kit.add(panel(solid, s, shape, options), look)
-  kit.add(bodyShell(), { fill: RED })
-  lay(inBody, 'top', (u, v) => [u * lerp(0.42, 0.5, v / 2 + 0.5), lerp(1.36, 0.64, v / 2 + 0.5)], { fill: RED, thin: true }, { n: 9 }) // bonnet
-  side((_, s) => lay(inBody, s, rect(s, 0.07, 0.53, 0.44, 0.27), { fill: RED, thin: true }, { n: 9 })) // doors
-  lay(inBody, 'back', rect('back', 0, 0.66, 0.43, 0.17), { fill: RED, thin: true })
-  kit.add(cabinShell(), { fill: RED }); kit.add(roofShell(), { fill: COLOUR.white })
-  kit.add(tube(ring(RIM_Y, 1.012).slice(1), 0.013, true), { fill: RED })
+  kit.add(bodyShell(), PAINT)
+  lay(inBody, 'top', (u, v) => [u * lerp(0.42, 0.5, v / 2 + 0.5), lerp(1.36, 0.64, v / 2 + 0.5)], { ...PAINT, thin: true }, { n: 9 }) // bonnet
+  side((_, s) => lay(inBody, s, rect(s, 0.07, 0.53, 0.44, 0.27), { ...PAINT, thin: true }, { n: 9 })) // doors
+  lay(inBody, 'back', rect('back', 0, 0.66, 0.43, 0.17), { ...PAINT, thin: true })
+  kit.add(cabinShell(), PAINT); kit.add(roofShell(), { fill: COLOUR.white })
+  kit.add(tube(ring(RIM_Y, 1.012).slice(1), 0.013, true), PAINT)
   kit.add(box(1.06, 0.4, 2.7, 0, 0.42, 0), { tone: 1 }) // the dark inside of the wheel arches
 
   // Windows: a rubber frame, then the glass
@@ -202,7 +208,7 @@ export function carModel(number = '27'): CarModel {
 
   // The back
   side(s => {
-    lay(inBody, 'back', (u, v) => [s * 0.545 + u * 0.055, 0.665 + v * 0.1], { fill: RED }, { n: 3, lift: 0.02 })
+    lay(inBody, 'back', (u, v) => [s * 0.545 + u * 0.055, 0.665 + v * 0.1], { fill: COLOUR.red }, { n: 3, lift: 0.02 })
     lay(inBody, 'back', (u, v) => [s * 0.545 + u * 0.042, 0.71 + v * 0.036], { fill: COLOUR.orange }, { n: 3, lift: 0.028 })
     lay(inBody, 'back', (u, v) => [s * 0.545 + u * 0.042, 0.62 + v * 0.036], { fill: COLOUR.white }, { n: 3, lift: 0.028 })
     kit.add(new CylinderGeometry(0.026, 0.026, 0.2, 12).rotateX(Math.PI / 2).translate(s * 0.04, 0.25, -1.55), { tone: 0.35 })
@@ -219,11 +225,12 @@ export function carModel(number = '27'): CarModel {
 
   // Lettering: the door number, two plates and the rally board on the roof
   const white = COLOUR.white, black = COLOUR.ink
-  const door = lettering(256, 256, c => { c.fillStyle = white; c.fillRect(0, 0, 256, 256); write(c, number, 122, 140, 210, black) })
+  const door = lettering(256, 256, c => { c.fillStyle = white; c.fillRect(0, 0, 256, 256); write(c, livery.number, 122, 140, 210, black) })
   const plate = lettering(512, 128, c => { c.fillStyle = black; c.fillRect(0, 0, 512, 128); write(c, 'DRAFT 1', 256, 70, 124, white, 460) })
   const board = lettering(512, 220, c => {
-    c.fillStyle = white; c.fillRect(0, 0, 512, 220); c.fillStyle = RED; c.fillRect(12, 12, 488, 196)
-    write(c, number, 256, 62, 92, white); write(c, 'ROUGH DRAFT', 256, 154, 100, white, 450)
+    c.fillStyle = white; c.fillRect(0, 0, 512, 220); c.fillStyle = COLOUR[livery.colour]; c.fillRect(12, 12, 488, 196)
+    const letters = livery.colour === 'yellow' ? black : white // white is too faint on yellow
+    write(c, livery.number, 256, 62, 92, letters); write(c, 'ROUGH DRAFT', 256, 154, 100, letters, 450)
   })
   side((_, s) => lay(inBody, s, rect(s, 0.07, 0.555, 0.2, 0.2), { map: door, tone: -0.7 }, { n: 2, lift: 0.009, fine: 20 }))
   lay(inBody, 'top', rect('top', 0, 1.2, 0.23, 0.058), { map: plate, tone: -0.8 }, { n: 30, lift: 0.012 })
@@ -248,5 +255,7 @@ export function carModel(number = '27'): CarModel {
     g.add(inner); root.add(g)
     return g
   })
-  return { root, body, wheels, aerial }
+  const paint = (to: Livery) => { livery = to; repaint(kit.paint, COLOUR[to.colour]); for (const draw of redraw) draw() }
+  paint(livery)
+  return { root, body, wheels, aerial, paint }
 }

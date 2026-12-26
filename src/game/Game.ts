@@ -10,7 +10,7 @@ import { carModel } from './CarModel'
 import { Ink } from './Ink'
 import { Input } from './Input'
 import { Dust, Marks, Scenery } from './Scenery'
-import { loadStage, saveStage } from './Storage'
+import { loadCar, loadStage, saveCar, saveStage } from './Storage'
 import { UI } from './UI'
 
 const DT = 1 / 120, SUN = new Vector3(-0.62, 0.8, 0.42).normalize()
@@ -21,13 +21,15 @@ export class Game {
   road!: Road
   scenery!: Scenery
   readonly cameras = new Cameras()
-  readonly car = carModel()
+  readonly car = carModel(loadCar())
   readonly ui: UI
   readonly ink: Ink
   run!: Run
   /** On the title the bot drives, watched from the roadside. */
   playing = false
   paused = false
+  /** When the car was parked, for choosing its colour and number. */
+  private parked: number | null = null
   private bot!: Bot
   private marks = new Marks()
   private dust = new Dust()
@@ -58,9 +60,11 @@ export class Game {
     this.ui = new UI(root, this.input, this.roads, {
       start: () => this.start(), title: () => this.title(), pause: () => this.pause(), stages: () => { this.title(); this.ui.stages(this.roads.indexOf(this.road)) },
       pick: i => { this.load(i); this.start() },
+      garage: () => { this.fresh(Infinity); this.parked = this.clock; this.ui.garage(loadCar()) },
+      paint: livery => { this.car.paint(livery); saveCar(livery) },
     })
     this.input.onPress = c => {
-      if (c === 'pause') { if (this.playing) this.pause(); else this.ui.title() }
+      if (c === 'pause') { if (this.playing) this.pause(); else if (this.parked !== null) this.title(); else this.ui.title() }
       if (c === 'reset' && this.playing && !this.paused) { this.run.recover(); this.snap = true }
     }
     new ResizeObserver(() => this.resize()).observe(this.canvas)
@@ -88,7 +92,7 @@ export class Game {
     this.fresh(0)
   }
   private fresh(countdown: number) {
-    this.run = new Run(this.road, this.scenery, countdown); this.scenery.restore(); this.marks.clear(); this.input.clear(); this.snap = true; this.paused = false
+    this.run = new Run(this.road, this.scenery, countdown); this.scenery.restore(); this.marks.clear(); this.input.clear(); this.snap = true; this.paused = false; this.parked = null
   }
   start() { this.fresh(3); this.playing = true; this.ui.play() }
   title() { this.fresh(0); this.playing = false; this.ui.title() }
@@ -139,6 +143,7 @@ export class Game {
     const next = this.scenery.update(run.s, car.speed, dt)
     if (camera) camera()
     else if (this.playing) this.cameras.chase(car, position, dt, this.snap)
+    else if (this.parked !== null) this.cameras.around(position, this.road.at(run.s).heading + 0.7 + (this.ink.boil ? (this.clock - this.parked) * 0.3 : 0))
     else this.cameras.trackside(position, run.s)
     this.snap = false
     // The shadow map moves in whole texels, or the edges of shadows would shimmer

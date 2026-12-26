@@ -2,6 +2,7 @@ import type { Corner, Pace } from '../sim/Notes'
 import type { Road } from '../sim/Road'
 import { clock, finish, PENALTY, START } from '../sim/Run'
 import type { Run } from '../sim/Run'
+import type { Livery } from './CarModel'
 import { COLOUR } from './Ink'
 import type { Input, Control } from './Input'
 import { arrow } from './Scenery'
@@ -12,6 +13,7 @@ function arrowIcon(turn: number) {
   const p = arrow(turn, 0.3, 0.8), xs = p.map(q => q.x), ys = p.map(q => -q.y), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y, size = Math.max(w, h) + 0.16
   return `<svg viewBox="${x - (size - w) / 2} ${y - (size - h) / 2} ${size} ${size}" aria-hidden="true"><path d="M${p.map(q => `${q.x.toFixed(3)} ${(-q.y).toFixed(3)}`).join('L')}z"/></svg>`
 }
+const PAINTS: Pace[] = ['green', 'yellow', 'orange', 'red']
 const WORDS: Record<Pace, string> = { green: 'Flat out', yellow: 'Lift', orange: 'Brake', red: 'Brake hard' }
 const pad = (control: Control, label: string, path: string) => `<button class="pad ${control}" data-control="${control}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`
 
@@ -22,13 +24,14 @@ function route(road: Road) {
   return `<svg viewBox="${x0 - m} ${y0 - m} ${w + m * 2} ${h + m * 2}" aria-hidden="true"><path d="M${x.map((v, i) => `${v.toFixed(0)} ${y[i].toFixed(0)}`).filter((_, i) => i % 3 === 0 || i === x.length - 1).join('L')}"/>${dot(0, COLOUR.green)}${dot(x.length - 1, COLOUR.red)}</svg>`
 }
 
-export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void }
+export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void }
 
 export class UI {
   private root: HTMLElement
   private hud: Record<'time' | 'togo' | 'speed' | 'gear' | 'note' | 'call' | 'metres' | 'big', HTMLElement>
   private shown = { corner: null as Corner | null, pace: '' }
   private penalties = 0
+  private form: HTMLFormElement
 
   private roads: readonly Road[]
 
@@ -37,12 +40,18 @@ export class UI {
     root.insertAdjacentHTML('beforeend', `
       <section class="screen title" aria-label="Rough Draft">
         <h1><img src="${import.meta.env.BASE_URL}assets/ui/logo.webp" width="1200" height="572" alt="Rough Draft: No perfect lines, only faster ones." /></h1>
-        <button class="plate go" data-do="stages">Drive</button>
+        <div class="row"><button class="plate go" data-do="stages">Drive</button><button class="plate" data-do="garage">Car</button></div>
         <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road</p>
       </section>
       <section class="screen stages" aria-label="Stages" hidden><h2>Stages</h2>
         <div class="cards">${roads.map((road, i) => `<button class="plate card" data-stage="${i}">${route(road)}<b>${road.stage.name}</b><span>${((finish(road) - START) / 1000).toFixed(1)} km · ${road.stage.road.name}</span><span class="best"></span></button>`).join('')}</div>
         <button class="plate" data-do="title">Back</button></section>
+      <section class="screen garage" aria-label="Your car" hidden>
+        <form class="plate">
+          <fieldset><legend>Colour</legend>${PAINTS.map(p => `<label style="--paint: ${COLOUR[p]}"><input type="radio" name="colour" value="${p}" aria-label="${p}"></label>`).join('')}</fieldset>
+          <label class="number">Number<select name="number">${Array.from({ length: 100 }, (_, i) => `<option>${String(i).padStart(2, '0')}</option>`).join('')}</select></label>
+        </form>
+        <button class="plate go" data-do="title">Done</button></section>
       <div class="hud">
         <div class="plate times"><b data-hud="time">0:00.00</b><span data-hud="togo"></span></div>
         <div class="note" data-hud="note" hidden><i></i><span><b data-hud="metres"></b><em data-hud="call"></em></span></div>
@@ -61,18 +70,24 @@ export class UI {
         <button class="plate go" data-do="start">Another draft</button><button class="plate" data-do="stages">Stages</button></section>`)
     this.hud = Object.fromEntries([...root.querySelectorAll<HTMLElement>('[data-hud]')].map(e => [e.dataset.hud, e])) as UI['hud']
     root.querySelectorAll<HTMLElement>('[data-control]').forEach(e => input.bind(e, e.dataset.control as Control))
-    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages']() }))
+    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage']() }))
+    this.form = root.querySelector('form')!
+    this.form.addEventListener('change', () => { const f = new FormData(this.form); actions.paint({ colour: f.get('colour') as Pace, number: f.get('number') as string }) })
+    this.form.addEventListener('submit', e => e.preventDefault())
     root.querySelectorAll<HTMLElement>('[data-stage]').forEach(e => e.addEventListener('click', () => { e.blur(); actions.pick(Number(e.dataset.stage)) }))
     const touch = () => document.body.classList.add('touch')
     if (matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch')) touch()
     addEventListener('touchstart', touch, { once: true, passive: true })
     this.title()
   }
-  private show(name: 'title' | 'stages' | 'playing' | 'paused' | 'result') {
+  private show(name: 'title' | 'stages' | 'garage' | 'playing' | 'paused' | 'result') {
     document.body.dataset.screen = name
-    for (const s of ['title', 'stages', 'paused', 'result']) this.root.querySelector<HTMLElement>(`.${s}.screen`)!.hidden = s !== name
+    for (const s of ['title', 'stages', 'garage', 'paused', 'result']) this.root.querySelector<HTMLElement>(`.${s}.screen`)!.hidden = s !== name
   }
   title() { this.show('title') }
+  garage({ colour, number }: Livery) {
+    this.show('garage'); (this.form.elements.namedItem('colour') as RadioNodeList).value = colour; (this.form.elements.namedItem('number') as HTMLSelectElement).value = number
+  }
   /** The choice of stages. `current` is the one that is ready to go. */
   stages(current: number) {
     this.show('stages')

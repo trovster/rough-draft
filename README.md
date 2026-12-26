@@ -17,7 +17,7 @@ The car sits on soft springs, so it squats when you accelerate, dives when you b
 | White Space | 1.7 km | Snow | Over a mountain between snow banks, with little grip |
 | Vanishing Point | 2.1 km | Tarmac | Fast bends and blind crests across a moor |
 
-Your best time on each stage is kept in the browser.
+**Car** on the title screen paints it green, yellow, orange or red, and gives it a number from 00 to 99. That and your best time on each stage are kept in the browser.
 
 | | Touch | Keyboard |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ Your best time on each stage is kept in the browser.
 | Back on the road (5 s penalty) | Button above the steering | R |
 | Pause | Button, top right | P or Escape |
 
-It is an early version: one car, with no sound yet.
+It is an early version: one model of car, with no sound yet.
 
 ## Development
 
