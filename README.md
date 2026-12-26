@@ -2,7 +2,9 @@
 
 > **No perfect lines, only faster ones.**
 
-Not built yet. It will be playable at https://rough-draft.games.trovster.com
+[![Play Rough Draft](play-the-game.svg)](https://rough-draft.games.trovster.com)
+
+Not built yet.
 
 ```bash
 npm install
