@@ -5,6 +5,8 @@
 > **No perfect lines, only faster ones.**
 
 [![Play Rough Draft](play-the-game.svg)](https://rough-draft.games.trovster.com)
+<br>
+[Find out more](https://games.trovster.com/rough-draft/)
 
 A rally game drawn in pen on paper, built with three.js. Six rally cars, eight stages and one clock.
 
