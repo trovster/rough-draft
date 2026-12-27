@@ -2,7 +2,8 @@ import type { Corner, Pace } from '../sim/Notes'
 import type { Road } from '../sim/Road'
 import { clock, distance, finish, PENALTY, START } from '../sim/Run'
 import type { Run } from '../sim/Run'
-import type { Livery } from './CarModel'
+import type { Livery, Model } from './CarModel'
+import { CARS } from './Cars'
 import { COLOUR } from './Ink'
 import type { Input, Control } from './Input'
 import { arrow } from './Scenery'
@@ -19,6 +20,11 @@ const pad = (control: Control, label: string, path: string) => `<button class="p
 
 const SPEAKER = '<button class="plate icon" data-do="mute" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>'
 
+const SPIN = '<button class="plate icon" data-do="spin" aria-label="Turn the car round"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M8 5v14l11-7z"/><path class="on" d="M8 5v14M16 5v14"/></svg></button>'
+
+const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.2v2.4M12 19.4v2.4M2.2 12h2.4M19.4 12h2.4M5.1 5.1l1.7 1.7M17.2 17.2l1.7 1.7M5.1 18.9l1.7-1.7M17.2 6.8l1.7-1.7"/></svg>'
+const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A8.2 8.2 0 0 1 9.4 4.5a8.2 8.2 0 1 0 10.1 10.1z"/></svg>'
+
 /** A stage from above, turned so that it starts off to the right. Where it crosses itself, the bridge covers the road below. */
 function route(road: Road) {
   const x = [...road.z], y = [...road.x].map(v => -v), x0 = Math.min(...x), y0 = Math.min(...y), w = Math.max(...x) - x0, h = Math.max(...y) - y0, r = Math.max(w, h * 2) * 0.026, m = r * 1.8
@@ -27,7 +33,7 @@ function route(road: Road) {
   return `<svg viewBox="${x0 - m} ${y0 - m} ${w + m * 2} ${h + m * 2}" aria-hidden="true"><path d="M${points.filter((_, i) => i % 3 === 0 || i === x.length - 1).join('L')}${road.closed ? 'z' : ''}"/>${bridge ? `<path class="gap" d="M${over}"/><path d="M${over}"/>` : dot(x.length - 1, COLOUR.red)}${dot(0, COLOUR.green)}</svg>`
 }
 
-export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void; mute(): void }
+export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void; mute(): void; time(night: boolean): void; spin(): void; turn(by: number): void }
 
 export class UI {
   private root: HTMLElement
@@ -35,7 +41,10 @@ export class UI {
   private shown = { corner: null as Corner | null, pace: '' }
   private penalties = 0
   private lap = 1
+  private night = false
   private form: HTMLFormElement
+  /** The finger or mouse that is turning the car, and where it was last. */
+  held: { id: number; x: number } | null = null
 
   private roads: readonly Road[]
 
@@ -44,18 +53,20 @@ export class UI {
     root.insertAdjacentHTML('beforeend', `
       <section class="screen title" aria-label="Rough Draft">
         <h1><img src="${import.meta.env.BASE_URL}assets/ui/logo.webp" width="1200" height="572" alt="Rough Draft: No perfect lines, only faster ones." /></h1>
-        <div class="row"><button class="plate go" data-do="stages">Drive</button><button class="plate" data-do="garage">Car</button>${SPEAKER}</div>
+        <div class="row">${SPEAKER}<button class="plate" data-do="garage">Car</button><button class="plate go" data-do="stages">Drive</button></div>
         <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road <kbd>H</kbd> horn</p>
       </section>
       <section class="screen stages" aria-label="Stages" hidden><h2>Stages</h2>
+        <div class="plate time" role="radiogroup" aria-label="Time of day"><label><input type="radio" name="time" value="day">${SUN}<span>Day</span></label><label><input type="radio" name="time" value="night">${MOON}<span>Night</span></label></div>
         <div class="cards">${roads.map((road, i) => `<button class="plate card" data-stage="${i}">${route(road)}<b>${road.stage.name}</b><span>${distance(finish(road) - START, 1)} · ${road.stage.road.name}</span><span class="best"></span>${road.stage.laps ? `<em>Special stage: ${road.stage.laps} laps</em>` : ''}</button>`).join('')}</div>
         <button class="plate" data-do="title">Back</button></section>
       <section class="screen garage" aria-label="Your car" hidden>
         <form class="plate">
+          <label class="model"><span>Car</span><select name="model">${Object.entries(CARS).map(([id, { name }]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
           <fieldset><legend>Colour</legend>${PAINTS.map(p => `<label style="--paint: ${COLOUR[p]}"><input type="radio" name="colour" value="${p}" aria-label="${p}"></label>`).join('')}</fieldset>
           <label class="number">Number<select name="number">${Array.from({ length: 100 }, (_, i) => `<option>${String(i).padStart(2, '0')}</option>`).join('')}</select></label>
         </form>
-        <button class="plate go" data-do="title">Done</button></section>
+        <div class="row">${SPIN}<button class="plate go" data-do="title">Done</button></div></section>
       <div class="hud">
         <div class="plate times"><b data-hud="time">0:00.00</b><span data-hud="togo"></span></div>
         <div class="note" data-hud="note" hidden><i></i><span><b data-hud="metres"></b><em data-hud="call"></em></span></div>
@@ -75,11 +86,16 @@ export class UI {
         <button class="plate go" data-do="start">Another draft</button><button class="plate" data-do="stages">Stages</button></section>`)
     this.hud = Object.fromEntries([...root.querySelectorAll<HTMLElement>('[data-hud]')].map(e => [e.dataset.hud, e])) as UI['hud']
     root.querySelectorAll<HTMLElement>('[data-control]').forEach(e => input.bind(e, e.dataset.control as Control))
-    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage' | 'mute']() }))
+    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage' | 'mute' | 'spin']() }))
     this.form = root.querySelector('form')!
-    this.form.addEventListener('change', () => { const f = new FormData(this.form); actions.paint({ colour: f.get('colour') as Pace, number: f.get('number') as string }) })
+    this.form.addEventListener('change', () => { const f = new FormData(this.form); actions.paint({ model: f.get('model') as Model, colour: f.get('colour') as Pace, number: f.get('number') as string }) })
     this.form.addEventListener('submit', e => e.preventDefault())
+    const garage = root.querySelector<HTMLElement>('.garage')!
+    garage.addEventListener('pointerdown', e => { if (e.target === garage && !e.button && !this.held) { garage.setPointerCapture(e.pointerId); this.held = { id: e.pointerId, x: e.clientX } } })
+    garage.addEventListener('pointermove', e => { if (this.held?.id === e.pointerId) { actions.turn((this.held.x - e.clientX) * 0.008); this.held.x = e.clientX } }) // the near side of the car follows the finger
+    garage.addEventListener('lostpointercapture', e => { if (this.held?.id === e.pointerId) this.held = null })
     root.querySelectorAll<HTMLElement>('[data-stage]').forEach(e => e.addEventListener('click', () => { e.blur(); actions.pick(Number(e.dataset.stage)) }))
+    root.querySelectorAll<HTMLInputElement>('[name=time]').forEach(e => e.addEventListener('change', () => actions.time(e.value === 'night')))
     const touch = () => document.body.classList.add('touch')
     if (matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch')) touch()
     addEventListener('touchstart', touch, { once: true, passive: true })
@@ -91,26 +107,30 @@ export class UI {
   }
   title() { this.show('title') }
   muted(muted: boolean) { this.root.querySelectorAll('[data-do=mute]').forEach(e => e.setAttribute('aria-pressed', String(!muted))) }
-  garage({ colour, number }: Livery) {
-    this.show('garage'); (this.form.elements.namedItem('colour') as RadioNodeList).value = colour; (this.form.elements.namedItem('number') as HTMLSelectElement).value = number
+  spinning(on: boolean) { this.root.querySelector('[data-do=spin]')!.setAttribute('aria-pressed', String(on)) }
+  time(night: boolean) {
+    this.night = night; document.body.dataset.time = night ? 'night' : 'day'
+    this.root.querySelectorAll<HTMLInputElement>('[name=time]').forEach(e => { e.checked = (e.value === 'night') === night }); this.bests()
+  }
+  garage({ model, colour, number }: Livery) {
+    this.show('garage'); (this.form.elements.namedItem('model') as HTMLSelectElement).value = model; (this.form.elements.namedItem('colour') as RadioNodeList).value = colour; (this.form.elements.namedItem('number') as HTMLSelectElement).value = number
   }
   /** The choice of stages. `current` is the one that is ready to go. */
   stages(current: number) {
-    this.show('stages')
-    this.root.querySelectorAll<HTMLElement>('.card').forEach((card, i) => {
-      const best = loadBest(this.roads[i].stage.id)
-      card.querySelector('.best')!.textContent = best ? `Best ${clock(best)}` : 'Not driven yet'
-      if (i === current) card.focus({ preventScroll: true })
-    })
+    this.show('stages'); this.bests()
+    this.root.querySelectorAll<HTMLElement>('.card')[current].focus({ preventScroll: true })
+  }
+  private bests() {
+    this.root.querySelectorAll<HTMLElement>('.best').forEach((e, i) => { const best = loadBest(this.roads[i].stage.id, this.night); e.textContent = best ? `Best ${clock(best)}` : this.night ? 'Not driven at night' : 'Not driven yet' })
   }
   play() { this.penalties = 0; this.lap = 1; this.shown = { corner: null, pace: '' }; this.hud.note.hidden = true; this.hud.big.textContent = ''; this.show('playing') }
   pause(on: boolean) { this.show(on ? 'paused' : 'playing') }
   finish(run: Run) {
-    const { id, name } = run.road.stage, old = loadBest(id), record = !old || run.time < old, q = (s: string) => this.root.querySelector<HTMLElement>(`.result ${s}`)!
-    if (record) saveBest(id, run.time)
+    const { id, name } = run.road.stage, { night } = this, old = loadBest(id, night), record = !old || run.time < old, q = (s: string) => this.root.querySelector<HTMLElement>(`.result ${s}`)!
+    if (record) saveBest(id, run.time, night)
     q('h2').textContent = record && old ? 'New best' : 'Finished'
     q('.final').textContent = clock(run.time)
-    q('.detail').textContent = [name, run.resets && `${run.resets * PENALTY} s of penalties`, old && (record ? `${(old - run.time).toFixed(2)} s faster` : `${(run.time - old).toFixed(2)} s off your best`)].filter(Boolean).join(' · ')
+    q('.detail').textContent = [night ? `${name} at night` : name, run.resets && `${run.resets * PENALTY} s of penalties`, old && (record ? `${(old - run.time).toFixed(2)} s faster` : `${(run.time - old).toFixed(2)} s off your best`)].filter(Boolean).join(' · ')
     this.show('result')
   }
 

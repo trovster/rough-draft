@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Mesh, Object3D, Shape, ShapeGeometry, Vector2,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Mesh, Object3D, Shape, ShapeGeometry, Vector2, Vector4,
 } from 'three'
 import type { Material, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -54,6 +54,8 @@ export class Scenery implements Ground {
   private falling: { post: Post; object: Object3D; tip: number; soft: boolean }[] = []
   private objects = new Map<Post, { object: Object3D; soft: boolean }>()
   private signs: Sign[] = []
+  /** What is lit up at night, besides the road ahead: a position, and how far its light reaches in `w`. */
+  readonly lamps: Vector4[] = []
   /** How far across the road the road and its verges are drawn, points in metres to the left of the middle. */
   private across: number[]
 
@@ -75,6 +77,7 @@ export class Scenery implements Ground {
   postsNear(x: number, z: number) { return this.posts.get(this.key(x, z)) ?? [] }
 
   private key(x: number, z: number) { return Math.floor(x / 8) * 65536 + Math.floor(z / 8) }
+  light(x: number, y: number, z: number, reach: number) { this.lamps.push(new Vector4(x, y, z, reach)) }
   /** Filed under every square within reach of the car, so looking one up is a single step. */
   addPost(x: number, z: number, r: number, solid: boolean) {
     const post: Post = { x, z, r, solid, down: false, dx: 0, dz: 0 }, seen = new Set<number>()
@@ -143,6 +146,7 @@ export class Scenery implements Ground {
   /** The gap that the bridge crosses: the edge of its deck, its underside, and the walls that hold it up. */
   private bridge() {
     const { road } = this, { over, under, span } = road.bridge!, edge = road.stage.wall! + 0.5, material = inkMaterial({ fill: TIMBER }), foot = road.at(under).y - 1.5, p: number[] = [], index: number[] = []
+    this.light(road.at(under).x, foot + 5.6, road.at(under).z, 12)
     this.ribbon([[-edge, -0.03], [-edge, -0.65], [edge, -0.65], [edge, -0.03]], over - span, over + span, material)
     for (const s of [over - span, over + span]) for (const side of [-edge - 0.9, -edge, edge, edge + 0.9]) {
       const a = road.at(s, side), k = p.length / 3
@@ -210,9 +214,9 @@ export class Scenery implements Ground {
   /** A sign for every corner on the outside of the bend, an arrow painted on the road before it, and bales on the way out. */
   private notes() {
     const { half, wall } = this.road.stage, beside = wall ? wall + 1.3 : half + 3.3, soft = wall ? wall - 0.7 : half + 2.1
-    const wood = inkMaterial({ tone: 0.55 }), white = inkMaterial({ fill: COLOUR.white }), straw = inkMaterial({ tone: 0.16 })
+    const wood = inkMaterial({ tone: 0.55 }), white = inkMaterial({ fill: COLOUR.white, glow: 0.5 }), straw = inkMaterial({ tone: 0.16 })
     for (const corner of this.corners) {
-      const out = Math.sign(corner.turn), board = inkMaterial({ fill: COLOUR.red }), paint = inkMaterial({ fill: COLOUR.red })
+      const out = Math.sign(corner.turn), board = inkMaterial({ fill: COLOUR.red, glow: 0.5 }), paint = inkMaterial({ fill: COLOUR.red, glow: 0.5 })
       const s = corner.start + Math.min(6, corner.radius * 0.2), at = this.road.at(s, out * beside), sign = new Group(), size = 1.25
       const shape = new Shape(arrow(corner.turn, 0.3, 0.8)), art = new ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false }); art.center()
       const panel = new Mesh(new BoxGeometry(1.9, 1.5, 0.07).translate(0, 1.75, 0), board), mark = new Mesh(art.rotateY(Math.PI).translate(0, 1.75, -0.055), white)
@@ -241,13 +245,14 @@ export class Scenery implements Ground {
   }
 
   private gate(s: number) {
-    const wood = inkMaterial({ tone: 0.6 }), cloth = inkMaterial({ fill: COLOUR.white }), dark = inkMaterial({ tone: 1, line: 0.3 }), a = this.road.at(s), gate = new Group(), { half, wall } = this.road.stage, post = wall ? wall + 0.35 : half + 1.1, checks = Math.round(post * 2.85) * 2
+    const wood = inkMaterial({ tone: 0.6 }), cloth = inkMaterial({ fill: COLOUR.white, glow: 0.5 }), dark = inkMaterial({ tone: 1, line: 0.3 }), a = this.road.at(s), gate = new Group(), { half, wall } = this.road.stage, post = wall ? wall + 0.35 : half + 1.1, checks = Math.round(post * 2.85) * 2
     for (const x of [-post, post]) {
       const p = this.road.at(s, x); this.addPost(p.x, p.z, 0.14, true)
       gate.add(new Mesh(new CylinderGeometry(0.09, 0.11, 5.4, 8).translate(x, 2.2, 0), wood))
     }
     gate.add(new Mesh(new BoxGeometry(post * 2 + 0.2, 1, 0.08).translate(0, 4.3, 0), cloth))
     for (let i = 0; i < checks; i++) gate.add(new Mesh(new BoxGeometry(0.34, 0.3, 0.12).translate((i - (checks - 1) / 2) * 0.355, i % 2 ? 4.63 : 3.97, 0), dark)) // a checked border
+    this.light(a.x, a.y + 3.6, a.z, 14)
     gate.position.set(a.x, a.y, a.z); gate.rotation.y = a.heading
     gate.traverse(o => { o.castShadow = true }); this.root.add(gate)
   }

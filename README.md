@@ -6,7 +6,7 @@
 
 [![Play Rough Draft](play-the-game.svg)](https://rough-draft.games.trovster.com)
 
-A rally game drawn in pen on paper, built with three.js. One small car, eight stages and one clock.
+A rally game drawn in pen on paper, built with three.js. Six rally cars, eight stages and one clock.
 
 The car sits on soft springs, so it squats when you accelerate, dives when you brake, leans in the corners and flies off the crests. The arrow for each corner changes colour with your speed: green is flat out, yellow lift, orange brake, red brake hard.
 
@@ -23,7 +23,20 @@ The car sits on soft springs, so it squats when you accelerate, dives when you b
 
 Most stages run from one place to another. A special stage is two laps of a figure of eight, which crosses itself on a bridge: over it, then under it.
 
-**Car** on the title screen paints it green, yellow, orange or red, and gives it a number from 00 to 99. That and your best time on each stage are kept in the browser.
+Every stage can be driven by **day or night**: the switch is on the stages screen. At night you see about 70 metres of road in the headlights, and whatever the street lamps, windows and floodlights show. Road signs shine back from further away. Day and night have separate best times.
+
+**Car** on the title screen is where you choose one, paint it green, yellow, orange or red, and give it a number from 00 to 99:
+
+- **Mini Cooper S**, with four extra lamps, and spare wheels on the roof
+- **Subaru Impreza WRC**, with scoops on the bonnet and roof, and a wing on the boot
+- **Audi Quattro**, with two extra lamps in the grille and four on the bumper
+- **Toyota Celica**, with an oval headlight in each wing
+- **Peugeot 205 T16**
+- **Lancia Delta HF**
+
+The car turns slowly while you choose. Drag left or right to turn it yourself, or stop it with the pause button.
+
+They only look different: they all drive the same, so a best time is a best time in any of them. Your car, your choice of day or night and your best times are kept in the browser.
 
 | | Touch | Keyboard |
 | --- | --- | --- |
@@ -35,18 +48,18 @@ Most stages run from one place to another. A special stage is two laps of a figu
 | Sound on or off | Button on the title and pause screens | M |
 | Pause | Button, top right | P or Escape |
 
-It is an early version, with one model of car.
+It is an early version.
 
 ## Development
 
 Use Node 24 (`.nvmrc`). Run `npm ci`, then `npm run dev`. `npm test` checks the road, the corner notes, the car and the sounds, and has a bot drive every stage. `npm run build` type-checks and builds `dist/`. The icons, logo and social card are generated: see [docs/artwork.md](docs/artwork.md).
 
 - `src/sim/`: the car, road, corner notes and clock. A new stage is an entry in `Stages.ts`: its surface, its land and a list of straights and bends. With `laps` it is a circuit, so its pieces have to end where they began, and cross once: `Road.ts` finds the crossing and builds the ramps. Nothing in here draws, so it all runs in the tests. The car's settings are in `CAR` in `Vehicle.ts`.
-- `src/game/`: the drawing. `Ink.ts` turns the scene into pen lines, `CarModel.ts` builds the car, `Scenery.ts` builds the road, signs and trees, and `Places.ts` adds what belongs to one kind of place, such as the city. `Sound.ts` mixes four recordings of an engine to match the revs.
+- `src/game/`: the drawing. `Ink.ts` turns the scene into pen lines, by day or in the light of the headlights, `CarModel.ts` builds a car and `Cars.ts` has the shape and fittings of each one, `Scenery.ts` builds the road, signs and trees, and `Places.ts` adds what belongs to one kind of place, such as the city. `Sound.ts` mixes four recordings of an engine to match the revs.
 
 ## Credits
 
-The car is drawn from scratch, using ZJ's [Quill - Mini cooper 1275S RALLY](https://sketchfab.com/3d-models/quill-mini-cooper-1275s-rally-ae9b8a25907d4620bdc718ed2c182dc8) ([CC Attribution](https://creativecommons.org/licenses/by/4.0/)) as a guide.
+The cars are drawn from scratch, without badges or sponsors. The Mini uses ZJ's [Quill - Mini cooper 1275S RALLY](https://sketchfab.com/3d-models/quill-mini-cooper-1275s-rally-ae9b8a25907d4620bdc718ed2c182dc8) ([CC Attribution](https://creativecommons.org/licenses/by/4.0/)) as a guide.
 
 The sounds are cut from these recordings. The engine's were also brought to a steady pitch, so that they loop.
 

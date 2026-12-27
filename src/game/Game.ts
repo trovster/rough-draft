@@ -1,17 +1,18 @@
-import { DirectionalLight, PCFShadowMap, Scene, Vector3, WebGLRenderer } from 'three'
+import { DirectionalLight, PCFShadowMap, Scene, Vector3, Vector4, WebGLRenderer } from 'three'
 import { Bot } from '../sim/Bot'
-import { clamp } from '../sim/maths'
+import { clamp, smooth } from '../sim/maths'
 import { Road } from '../sim/Road'
 import { Run } from '../sim/Run'
 import { STAGES } from '../sim/Stages'
 import type { DriveInput } from '../sim/Vehicle'
 import { Cameras } from './Cameras'
-import { carModel } from './CarModel'
+import type { Livery } from './CarModel'
+import { carModel } from './Cars'
 import { Ink } from './Ink'
 import { Input } from './Input'
 import { Dust, Marks, Scenery } from './Scenery'
 import { Sound } from './Sound'
-import { loadCar, loadMuted, loadStage, saveCar, saveMuted, saveStage } from './Storage'
+import { loadCar, loadMuted, loadNight, loadStage, saveCar, saveMuted, saveNight, saveStage } from './Storage'
 import { UI } from './UI'
 
 const DT = 1 / 120, SUN = new Vector3(-0.62, 0.8, 0.42).normalize()
@@ -22,15 +23,19 @@ export class Game {
   road!: Road
   scenery!: Scenery
   readonly cameras = new Cameras()
-  readonly car = carModel(loadCar())
+  car = carModel(loadCar())
+  private model = loadCar().model
   readonly ui: UI
   readonly ink: Ink
   run!: Run
   /** On the title the bot drives, watched from the roadside. */
   playing = false
   paused = false
-  /** When the car was parked, for choosing its colour and number. */
+  night = loadNight()
+  /** How far round the parked car the camera is, while its colour and number are chosen. */
   private parked: number | null = null
+  /** Whether the camera walks round it by itself. */
+  private spin = true
   private bot!: Bot
   private marks = new Marks()
   private dust = new Dust()
@@ -54,7 +59,7 @@ export class Game {
     this.renderer = new WebGLRenderer({ canvas: this.canvas, powerPreference: 'high-performance' })
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = PCFShadowMap
     this.ink = new Ink(this.renderer)
-    const still = matchMedia('(prefers-reduced-motion: reduce)'), calm = () => { this.ink.boil = still.matches ? 0 : 1 }
+    const still = matchMedia('(prefers-reduced-motion: reduce)'), calm = () => { this.ink.boil = still.matches ? 0 : 1; this.spin = !still.matches }
     calm(); still.addEventListener('change', calm)
     const { sun } = this, box = sun.shadow.camera
     sun.castShadow = true; sun.shadow.mapSize.setScalar(2048); sun.shadow.normalBias = 0.05
@@ -64,10 +69,12 @@ export class Game {
     this.ui = new UI(root, this.input, this.roads, {
       start: () => this.start(), title: () => this.title(), pause: () => this.pause(), stages: () => { this.title(); this.ui.stages(this.roads.indexOf(this.road)) },
       pick: i => { this.load(i); this.start() },
-      garage: () => { this.fresh(Infinity); this.parked = this.clock; this.ui.garage(loadCar()) },
-      paint: livery => { this.car.paint(livery); saveCar(livery) }, mute: () => this.mute(),
+      garage: () => { this.fresh(Infinity); this.parked = 0; this.ui.garage(loadCar()); this.ui.spinning(this.spin) },
+      spin: () => { this.spin = !this.spin; this.ui.spinning(this.spin) }, turn: by => { if (this.parked !== null) this.parked += by },
+      paint: livery => { this.paint(livery); saveCar(livery) }, mute: () => this.mute(),
+      time: night => { this.night = night; saveNight(night); this.ui.time(night) },
     })
-    this.ui.muted(this.sound.muted)
+    this.ui.muted(this.sound.muted); this.ui.time(this.night)
     this.input.onPress = c => {
       if (c === 'pause') { if (this.playing) this.pause(); else if (this.parked !== null) this.title(); else this.ui.title() }
       if (c === 'mute') this.mute()
@@ -100,6 +107,11 @@ export class Game {
   }
   private fresh(countdown: number) {
     this.run = new Run(this.road, this.scenery, countdown); this.scenery.restore(); this.marks.clear(); this.input.clear(); this.snap = true; this.paused = false; this.parked = null; this.count = 0
+  }
+  /** Paints the car, or swaps it if another model was chosen. */
+  private paint(livery: Livery) {
+    if (livery.model === this.model) return this.car.paint(livery)
+    this.car.dispose(); this.car = carModel(livery); this.model = livery.model; this.scene.add(this.car.root)
   }
   private mute() { const muted = !this.sound.muted; this.sound.mute(muted); this.ui.muted(muted); saveMuted(muted) }
   start() { this.fresh(3); this.playing = true; this.ui.play(); this.sound.ignition() }
@@ -138,6 +150,7 @@ export class Game {
       this.clock += dt; this.spare += dt
       while (this.spare >= DT) { this.step(this.playing ? this.driver = this.input.read(DT) : this.bot.input(this.run.car, this.run.s)); this.spare -= DT }
       this.dust.update(dt, this.cameras.camera.position)
+      if (this.parked !== null && this.spin && !this.ui.held) this.parked += dt * 0.3
     }
     this.sound.active(this.playing && !this.paused); if (this.playing) this.sound.update(this.run, this.driver.throttle)
     this.draw(this.paused ? 0 : dt)
@@ -158,15 +171,24 @@ export class Game {
     const next = this.scenery.update(run.s, car.speed, dt)
     if (camera) camera()
     else if (this.playing) this.cameras.chase(car, position, dt, this.snap)
-    else if (this.parked !== null) this.cameras.around(position, this.road.at(run.s).heading + 0.7 + (this.ink.boil ? (this.clock - this.parked) * 0.3 : 0))
+    else if (this.parked !== null) this.cameras.around(position, this.road.at(run.s).heading + 0.7 + this.parked)
     else this.cameras.trackside(position, run.s)
     this.snap = false
     // The shadow map moves in whole texels, or the edges of shadows would shimmer
-    const step = 76 / 2048 * 8, ahead = this.playing ? car.forward.multiplyScalar(14).add(position) : position
+    const step = 76 / 2048 * 8, ahead = this.playing ? car.forward.multiplyScalar(14).add(position) : position, night = this.night && this.parked === null // the car is painted by day
     sun.target.position.set(Math.round(ahead.x / step) * step, Math.round(ahead.y / step) * step, Math.round(ahead.z / step) * step)
-    sun.position.copy(sun.target.position).addScaledVector(SUN, 80)
+    sun.position.copy(sun.target.position).addScaledVector(night ? this.headlights(position) : SUN, 80)
+    if (night !== this.ink.night) { this.ink.night = night; this.car.body.traverse(o => { o.castShadow = !night }) }
     this.ink.render(this.scene, this.cameras.camera, this.clock)
     if (this.playing) this.ui.update(run, next)
+  }
+
+  /** Lights the road ahead, and whatever lamps are near. Returns where the shading comes from: behind the car, so shadows fall away from it. */
+  private headlights(position: Vector3) {
+    const { root } = this.car, way = new Vector3(0, -0.035, 1).applyQuaternion(root.quaternion), at = way.clone().multiplyScalar(18).add(position), far = (l: Vector4) => Math.hypot(l.x - at.x, l.y - at.y, l.z - at.z) - l.w
+    const lamps = this.scenery.lamps.map(l => ({ l, d: far(l) })).sort((a, b) => a.d - b.d).slice(0, 8).map(({ l, d }) => new Vector4(l.x, l.y, l.z, l.w * (1 - smooth(65, 90, d)))) // the furthest one fades in
+    this.ink.light(this.cameras.camera, new Vector3(0, 0.1, this.car.nose).applyQuaternion(root.quaternion).add(position), way, lamps)
+    return new Vector3(-way.x, 0.85, -way.z).normalize()
   }
 
   /** The aerial is a springy wire: it leans back under power, forward under braking, and wags after a bump. */

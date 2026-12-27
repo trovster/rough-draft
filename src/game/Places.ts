@@ -9,7 +9,7 @@ import { flat } from './Scenery'
 import type { Place, Scenery } from './Scenery'
 
 // Strong colours belong to the corner signs, so everything here is a pale wash.
-const WALL = '#fff', GLASS = '#c3ccd1', TILE = '#e3b9a0', SLATE = '#bcc7d0', COPPER = '#bfd3c6', SHUTTER = '#b9c9bd', SEA = '#cfe0ea', CANVAS = '#a9c4dc'
+const WALL = '#fff', GLASS = COLOUR.glass, TILE = '#e3b9a0', SLATE = '#bcc7d0', COPPER = '#bfd3c6', SHUTTER = '#b9c9bd', SEA = '#cfe0ea', CANVAS = '#a9c4dc'
 export const TIMBER = '#dccbb0'
 const PLASTER = ['#fdfbf4', '#f6ead4', '#f4e0d6', '#ede8da', '#f6efd6', '#e6eae8']
 export const GROUND: Record<Stage['place'], string | undefined> = { forest: undefined, city: '#f1ece0', snow: '#e6eef4', moor: '#e8e6cd', showground: '#e6ebd2', stadium: '#ebe8dc', wood: '#f0e4ca', desert: '#f3e2c2' }
@@ -31,11 +31,12 @@ interface House { w: number; d: number; floors: number; roof: 'tiles' | 'slate' 
 /** A town house. Its front is at z = 0, facing +z, and its walls carry on down for building on a slope. */
 function house({ w, d, floors, roof, balconies, awning }: House) {
   const h = 4 + floors * 3.1, bays = Math.round(w / 2.7), parts = [box(w, h + 9, d, 0, (h - 9) / 2, -d / 2)]
+  let window = 0
   const windows = (width: number, x: (u: number) => number, z: (u: number) => number, turn: number, shutters: boolean) => {
     const n = Math.max(2, Math.round(width / (shutters ? 2.7 : 3.6)))
     for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n * width - width / 2, y = 5.6 + f * 3.1
-      parts.push(pane(0.95, 1.75, x(u), y, z(u), turn, GLASS, 3, 0.4))
+      parts.push(pane(0.95, 1.75, x(u), y, z(u), turn, GLASS, 3 * ++window, 0.4)) // each its own panel, to be lit or not at night
       if (shutters) for (const s of [-0.75, 0.75]) parts.push(pane(0.5, 1.75, x(u + s), y, z(u + s), turn, SHUTTER, 5))
     }
   }
@@ -182,6 +183,8 @@ function monteCarlo(scenery: Scenery) {
   for (let s = 6; s < end; s += 9) for (const out of [-1, 1]) { const p = road.at(s, out * (wall + 2.6)); if (!shut(s) && p.x < 2 && p.x > SHORE + 1.5) put(palms, s + r() * 2, out * (wall + 2.6), 0.85 + r() * 0.35) }
   for (let d = -26; d <= 26; d += 7.4) put(palms, CASINO + d, -(wall + 4.5), 1)
   for (let s = 14, out = 1; s < end; s += 24, out = -out) if (!shut(s) && !corners.some(c => Math.abs(c.start + 4 - s) < 6)) put(lamps, s, out * (wall + 0.7), 1)
+  for (const l of lamps) scenery.light(l.x + Math.sin(l.turn) * 1.2, l.y + 5.1, l.z + Math.cos(l.turn) * 1.2, 13)
+  scenery.light(front.x + Math.sin(square) * 14, ground(front.x, front.z) + 9, front.z + Math.cos(square) * 14, 34)
   scenery.scatter([palm()], painted, palms)
   const lamp = mergeGeometries([part(new CylinderGeometry(0.05, 0.09, 5.4, 6).translate(0, 2.7, 0), WALL, 0, 0.8), box(0.09, 0.09, 1.3, 0, 5.4, 0.6, WALL, 1, 0.8), part(new CylinderGeometry(0.24, 0.13, 0.42, 6).translate(0, 5.15, 1.2), COLOUR.lamp, 2)])
   scenery.scatter([lamp], painted, lamps)
@@ -191,6 +194,8 @@ function monteCarlo(scenery: Scenery) {
   scenery.ribbon([[-wall - 0.4, -0.5], [-wall - 0.4, 5.3], [wall + 1, 5.3], [wall + 1, 6.4], [-wall - 1.2, 6.4], [-wall - 1.2, -0.5]].map(([a, up]) => [a * seaward, up]), from, to, stone)
   const columns: Place[] = []; for (let s = from + 0.5; s <= to; s += (to - from - 1) / 17) { const p = road.at(s, seaward * (wall + 0.6)); columns.push({ x: p.x, y: p.y + 2.65, z: p.z, size: 1, turn: p.heading }) }
   scenery.instances(new BoxGeometry(0.7, 5.3, 1), stone, columns)
+  const strips: Place[] = []; for (let s = from + 6; s < to; s += 15) { const p = road.at(s); strips.push({ x: p.x, y: p.y + 5.2, z: p.z, size: 1, turn: p.heading }); scenery.light(p.x, p.y + 4.6, p.z, 11) }
+  scenery.instances(new BoxGeometry(0.3, 0.12, 2.4), inkMaterial({ fill: COLOUR.lamp, glow: 1 }), strips, false)
 }
 
 /** A chalet with a wide roof, which keeps `snow` on it if there is any. */
@@ -301,7 +306,7 @@ function arena(scenery: Scenery, town: boolean) {
     const p = at(s + 11, out * (wall + 5.2))
     if (outside(s + 11, out) && !road.raised(s) && !road.raised(s + 22) && !near(s + 11, 13) && land.claim(p.x, p.z, p.turn, 23, 8)) { stands.push({ ...p, y: Math.min(p.y, at(s, out * (wall + 5.2)).y, at(s + 22, out * (wall + 5.2)).y), shape: Math.floor(r() * 3) }); s += 26 }
   }
-  for (const s of road.closed ? [40, 300, 420, 500, 700, 850] : []) for (const out of [-1, 1]) if (town && outside(s, out)) { const p = at(s, out * (wall + 17)); if (land.claim(p.x, p.z, p.turn, 3, 3)) lights.push(p) }
+  for (const s of road.closed ? [40, 300, 420, 500, 700, 850] : []) for (const out of [-1, 1]) if (outside(s, out)) { const p = at(s, out * (wall + 17)); if (land.claim(p.x, p.z, p.turn, 3, 3)) { lights.push(p); scenery.light(p.x + Math.sin(p.turn) * 19, p.y + 10, p.z + Math.cos(p.turn) * 19, 34) } }
   for (let i = 0; i < 1500; i++) {
     const s = r() * road.length, side = (r() < 0.5 ? -1 : 1) * (wall + 1.5 + r() ** 2 * 3), p = at(s, side)
     if (road.raised(s) || near(s, 3) || !land.free(p.x, p.z) || (road.near(p.x, p.z)?.d ?? 0) < wall + 1.4 || Math.sin(s * 0.09 + Math.sign(side)) + r() < 0.2) continue // in groups
@@ -312,11 +317,12 @@ function arena(scenery: Scenery, town: boolean) {
     const s = r() * road.length, out = r() < 0.5 ? -1 : 1, p = at(s, out * (wall + 13 + r() * 16)), turn = r() * 6
     if (!outside(s, out) && land.claim(p.x, p.z, turn, 11, 9)) tents.push({ ...p, x: p.x - Math.sin(turn) * 4.5, z: p.z - Math.cos(turn) * 4.5, turn, size: 0.8 + r() * 0.3 })
   }
-  scenery.scatter([1, 2, 3].map(i => grandstand(i, town || i === 2)), painted, stands)
+  scenery.scatter([1, 2, 3].map(i => grandstand(i, town || i === 2)), painted, stands); scenery.scatter([floodlight()], painted, lights)
+  for (const s of stands) scenery.light(s.x + Math.sin(s.turn) * 2, s.y + 6, s.z + Math.cos(s.turn) * 2, 15)
   scenery.scatter([person(false), person(true)], painted, tinted(people, CLOTHES)); scenery.scatter([flag()], painted, tinted(flags, ['#d8e2ee', '#f3e6b4', '#f0d2ca', '#d9e7cf']))
   scenery.scatter([marquee()], painted, tents)
   if (!town) { scenery.pebbles(); scenery.trees(9000, (x, z) => land.free(x, z) && road.distance(x, z) > 26); return }
-  streetPaint(scenery); scenery.scatter([floodlight()], painted, lights)
+  streetPaint(scenery)
   const houses: Place[] = [], { x0, x1, z0, z1 } = road.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
   for (let i = 0; i < 5000 && houses.length < 260; i++) { // the town all round, looking in
     const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), far = road.distance(x, z), shape = Math.floor(r() * 6), turn = Math.round(Math.atan2(cx - x, cz - z) * 8 / Math.PI) * Math.PI / 8, y = road.heightAt(x, z)
