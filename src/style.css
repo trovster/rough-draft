@@ -76,16 +76,17 @@ legend { padding: 0; margin-bottom: 10px; }
 button.small { pointer-events: auto; right: calc(18px + var(--r)); top: calc(16px + var(--t)); position: absolute; min-width: 52px; min-height: 52px; padding: 0; display: grid; place-items: center; }
 .small svg { width: 24px; stroke-width: 4; }
 
-.pads { display: none; inset: 0; }
+/* Four pads side by side: they narrow when the screen can't fit them with a gap in the middle. */
+.pads { display: none; inset: 0; --w: min(78px, (100vw - 72px) / 4); }
 .touch .pads { display: block; }
-.pad { position: absolute; bottom: calc(22px + var(--b)); width: 78px; height: 78px; padding: 0; display: grid; place-items: center; pointer-events: auto; background: #fdfbf4b3; border: 4px solid var(--ink); border-radius: 26px 22px 28px 20px / 22px 28px 20px 26px; }
+.pad { position: absolute; bottom: calc(22px + var(--b)); width: var(--w); height: 78px; padding: 0; display: grid; place-items: center; pointer-events: auto; background: #fdfbf4b3; border: 4px solid var(--ink); border-radius: 26px 22px 28px 20px / 22px 28px 20px 26px; }
 .pad svg { width: 40px; pointer-events: none; }
 .pad.pressed { background: var(--ink); color: var(--card); }
 .pad.left { left: calc(18px + var(--l)); }
-.pad.right { left: calc(106px + var(--l)); }
+.pad.right { left: calc(28px + var(--w) + var(--l)); }
 .pad.throttle { right: calc(18px + var(--r)); height: 118px; }
-.pad.brake { right: calc(106px + var(--r)); height: 92px; }
-.pad.handbrake { right: calc(106px + var(--r)); bottom: calc(124px + var(--b)); height: 62px; }
+.pad.brake { right: calc(28px + var(--w) + var(--r)); height: 92px; }
+.pad.handbrake { right: calc(28px + var(--w) + var(--r)); bottom: calc(124px + var(--b)); height: 62px; }
 .pad.reset { left: calc(18px + var(--l)); bottom: calc(112px + var(--b)); width: 54px; height: 54px; }
 .pad.reset svg { width: 28px; }
 button.horn { right: calc(82px + var(--r)); }
