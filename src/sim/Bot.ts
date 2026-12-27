@@ -1,4 +1,3 @@
-import { STEP } from './Road'
 import type { Road } from './Road'
 import { paceNotes } from './Notes'
 import { clamp } from './maths'
@@ -14,7 +13,7 @@ export class Bot {
   input(car: Vehicle, s: number): DriveInput {
     const aim = this.road.at(s + 4 + car.speed * 0.36), f = car.forward
     const steer = -turn(Math.atan2(aim.x - car.position.x, aim.z - car.position.z) - Math.atan2(f.x, f.z)) * 3.2
-    const want = this.pace[clamp(Math.round((s + car.speed * 0.12) / STEP), 0, this.pace.length - 1)] * this.keenness, over = car.speed - want
+    const want = this.pace[this.road.index(s + car.speed * 0.12)] * this.keenness, over = car.speed - want
     return { steer: clamp(steer, -1, 1), throttle: over < 0 ? clamp(-over, 0.3, 1) : 0, brake: over > 0.8 ? clamp(over / 3, 0.3, 1) : 0, handbrake: 0 }
   }
 }

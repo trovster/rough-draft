@@ -19,11 +19,12 @@ const pad = (control: Control, label: string, path: string) => `<button class="p
 
 const SPEAKER = '<button class="plate icon" data-do="mute" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>'
 
-/** A stage from above, turned so that it starts off to the right. */
+/** A stage from above, turned so that it starts off to the right. Where it crosses itself, the bridge covers the road below. */
 function route(road: Road) {
   const x = [...road.z], y = [...road.x].map(v => -v), x0 = Math.min(...x), y0 = Math.min(...y), w = Math.max(...x) - x0, h = Math.max(...y) - y0, r = Math.max(w, h * 2) * 0.026, m = r * 1.8
   const dot = (i: number, colour: string) => `<circle cx="${x[i].toFixed(0)}" cy="${y[i].toFixed(0)}" r="${r}" fill="${colour}"/>`
-  return `<svg viewBox="${x0 - m} ${y0 - m} ${w + m * 2} ${h + m * 2}" aria-hidden="true"><path d="M${x.map((v, i) => `${v.toFixed(0)} ${y[i].toFixed(0)}`).filter((_, i) => i % 3 === 0 || i === x.length - 1).join('L')}"/>${dot(0, COLOUR.green)}${dot(x.length - 1, COLOUR.red)}</svg>`
+  const points = x.map((v, i) => `${v.toFixed(0)} ${y[i].toFixed(0)}`), { bridge } = road, over = bridge ? points.slice(road.index(bridge.over - 18), road.index(bridge.over + 18)).join('L') : ''
+  return `<svg viewBox="${x0 - m} ${y0 - m} ${w + m * 2} ${h + m * 2}" aria-hidden="true"><path d="M${points.filter((_, i) => i % 3 === 0 || i === x.length - 1).join('L')}${road.closed ? 'z' : ''}"/>${bridge ? `<path class="gap" d="M${over}"/><path d="M${over}"/>` : dot(x.length - 1, COLOUR.red)}${dot(0, COLOUR.green)}</svg>`
 }
 
 export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void; mute(): void }
@@ -33,6 +34,7 @@ export class UI {
   private hud: Record<'time' | 'togo' | 'speed' | 'gear' | 'note' | 'call' | 'metres' | 'big', HTMLElement>
   private shown = { corner: null as Corner | null, pace: '' }
   private penalties = 0
+  private lap = 1
   private form: HTMLFormElement
 
   private roads: readonly Road[]
@@ -46,7 +48,7 @@ export class UI {
         <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road <kbd>H</kbd> horn</p>
       </section>
       <section class="screen stages" aria-label="Stages" hidden><h2>Stages</h2>
-        <div class="cards">${roads.map((road, i) => `<button class="plate card" data-stage="${i}">${route(road)}<b>${road.stage.name}</b><span>${distance(finish(road) - START, 1)} · ${road.stage.road.name}</span><span class="best"></span></button>`).join('')}</div>
+        <div class="cards">${roads.map((road, i) => `<button class="plate card" data-stage="${i}">${route(road)}<b>${road.stage.name}</b><span>${distance(finish(road) - START, 1)} · ${road.stage.road.name}</span><span class="best"></span>${road.stage.laps ? `<em>Special stage: ${road.stage.laps} laps</em>` : ''}</button>`).join('')}</div>
         <button class="plate" data-do="title">Back</button></section>
       <section class="screen garage" aria-label="Your car" hidden>
         <form class="plate">
@@ -101,7 +103,7 @@ export class UI {
       if (i === current) card.focus({ preventScroll: true })
     })
   }
-  play() { this.penalties = 0; this.shown = { corner: null, pace: '' }; this.hud.note.hidden = true; this.hud.big.textContent = ''; this.show('playing') }
+  play() { this.penalties = 0; this.lap = 1; this.shown = { corner: null, pace: '' }; this.hud.note.hidden = true; this.hud.big.textContent = ''; this.show('playing') }
   pause(on: boolean) { this.show(on ? 'paused' : 'playing') }
   finish(run: Run) {
     const { id, name } = run.road.stage, old = loadBest(id), record = !old || run.time < old, q = (s: string) => this.root.querySelector<HTMLElement>(`.result ${s}`)!
@@ -113,10 +115,11 @@ export class UI {
   }
 
   update(run: Run, next: { corner: Corner; distance: number; pace: Pace } | null) {
-    const { hud, shown } = this, set = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text }
-    set(hud.time, clock(run.time)); set(hud.togo, distance(run.toGo))
+    const { hud, shown } = this, { laps } = run.road.stage, set = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text }
+    set(hud.time, clock(run.time)); set(hud.togo, (laps ? `Lap ${run.lap}/${laps} · ` : '') + distance(run.toGo))
     set(hud.speed, String(Math.round(run.car.speed * 2.237))); set(hud.gear, run.car.reversing ? 'R' : String(run.car.gear + 1))
     if (run.resets !== this.penalties) { this.penalties = run.resets; this.flash(`+${PENALTY} s`) }
+    else if (run.lap !== this.lap) { this.lap = run.lap; if (run.lap === laps) this.flash('Last lap') }
     else if (run.state === 'countdown') set(hud.big, String(Math.ceil(run.countdown)))
     else if (run.time < 1 && hud.big.textContent !== 'Go') this.flash('Go')
     hud.note.hidden = !next || run.state === 'finished'

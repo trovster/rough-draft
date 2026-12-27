@@ -1,11 +1,11 @@
 import test, { after } from 'node:test'
 import assert from 'node:assert'
 import { modules } from './harness.mjs'
-const { server, result: [{ Road }, { Vehicle, CAR }, { Bot }, { Run, finish, PENALTY }, { STAGES }] } = await modules(['sim/Road', 'sim/Vehicle', 'sim/Bot', 'sim/Run', 'sim/Stages'])
+const { server, result: [{ Road }, { Vehicle, CAR }, { Bot }, { Run, finish, LINE, PENALTY }, { STAGES }] } = await modules(['sim/Road', 'sim/Vehicle', 'sim/Bot', 'sim/Run', 'sim/Stages'])
 after(() => server.close())
 const DT = 1 / 120, DEG = 180 / Math.PI, road = new Road()
 const gravel = { name: 'gravel', grip: 0.95, drag: 1.4 }, flat = { groundAt: () => 0, surfaceAt: () => gravel, postsNear: () => [] }
-const world = road => ({ groundAt: (x, z) => road.groundAt(x, z), surfaceAt: (x, z) => road.surfaceAt(x, z), postsNear: () => [], wallAt: (x, z) => road.wallAt(x, z) }), stage = world(road)
+const world = road => ({ groundAt: (x, z, y) => road.groundAt(x, z, y), surfaceAt: (x, z, y) => road.surfaceAt(x, z, y), postsNear: () => [], wallAt: (x, z, y) => road.wallAt(x, z, y) }), where = (road, car) => road.near(car.position.x, car.position.z, car.position.y), stage = world(road)
 const input = (o = {}) => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0, ...o })
 /** A settled car, then `seconds` of driving. `watch` sees it after every step. */
 function drive(speed, seconds, controls, world = flat, watch = () => {}) {
@@ -93,19 +93,28 @@ test('leaving the road puts it back where it left, five seconds later', () => {
 for (const other of STAGES.slice(1)) test(`${other.name}: the bot finishes, upright, clear of the edges, and stops before the road does`, () => {
   const road = new Road(other), run = new Run(road, world(road), 0), bot = new Bot(road)
   let worst = 0, lean = 1, hits = 0
-  while (run.state !== 'finished' && run.time < 200) { run.step(DT, bot.input(run.car, run.s)); worst = Math.max(worst, road.near(run.car.position.x, run.car.position.z)?.d ?? 99); lean = Math.min(lean, run.car.up.y); hits += run.car.events.hit > 0.5 }
+  while (run.state !== 'finished' && run.time < 200) { run.step(DT, bot.input(run.car, run.s)); worst = Math.max(worst, where(road, run.car)?.d ?? 99); lean = Math.min(lean, run.car.up.y); hits += run.car.events.hit > 0.5 }
   assert.equal(run.state, 'finished'); assert.deepEqual([run.resets, hits], [0, 0]); assert(worst < other.half - 0.5, `${worst.toFixed(1)} m off line`); assert(lean > 0.6); assert(run.time > 60 && run.time < 130, `${run.time.toFixed(1)} s`)
   for (let i = 0; i < 1200; i++) run.step(DT, input())
-  assert(run.car.speed < 0.5 && road.near(run.car.position.x, run.car.position.z).s < road.length - 5, 'ran out of road')
+  assert(run.car.speed < 0.5 && where(road, run.car).d < other.half - 0.5 && (road.closed || where(road, run.car).s < road.length - 5), 'ran out of road')
 })
 for (const other of STAGES.filter(s => s.wall)) test(`${other.name}: the barriers hold, at any speed and angle`, () => {
   const road = new Road(other), w = world(road)
-  for (const at of [60, 300, 780, 860]) for (const speed of [8, 18, 30]) for (const angle of [-1.4, -0.7, -0.25, 0.25, 0.7, 1.4]) {
+  for (const at of road.bridge ? [60, 300, 780, 860, road.bridge.over - 14, road.bridge.over, road.bridge.under - 6, road.bridge.under] : [60, 300, 780, 860]) for (const speed of [8, 18, 30]) for (const angle of [-1.4, -0.7, -0.25, 0.25, 0.7, 1.4]) {
     const car = new Vehicle(), p = road.at(at), h = p.heading + angle
-    car.reset(p.x, road.heightAt(p.x, p.z), p.z, h); car.velocity.set(Math.sin(h) * speed, 0, Math.cos(h) * speed)
-    for (let i = 0; i < 300; i++) { car.step(DT, input({ throttle: 1 }), w); const n = road.near(car.position.x, car.position.z); assert(n && Math.abs(n.side) < other.wall, `through it at ${at} m, ${speed} m/s, ${angle}`) }
+    car.reset(p.x, road.heightAt(p.x, p.z, p.y), p.z, h); car.velocity.set(Math.sin(h) * speed, 0, Math.cos(h) * speed)
+    for (let i = 0; i < 300; i++) { car.step(DT, input({ throttle: 1 }), w); const n = where(road, car); assert(n && Math.abs(n.side) < other.wall, `through it at ${at} m, ${speed} m/s, ${angle}`) }
     assert(car.up.y > 0.5, `on its roof at ${at} m, ${speed} m/s, ${angle}`)
   }
+})
+for (const other of STAGES.filter(s => s.laps)) test(`${other.name}: two laps, over the bridge and under it on each, and rolling back over the line isn't one`, () => {
+  const road = new Road(other), run = new Run(road, world(road), 0), bot = new Bot(road), { over, under } = road.bridge, seen = []
+  assert.equal(run.lap, 1); run.car.velocity.set(-Math.sin(run.car.previousRotation.y), 0, -6)
+  while (run.state !== 'finished' && run.time < 200) {
+    const was = run.s; run.step(DT, bot.input(run.car, run.s)); assert(Math.abs(run.s - was) < 3, `jumped from ${was} to ${run.s}`)
+    for (const [name, at] of [['over', over], ['under', under], ['line', LINE]]) for (const lap of [0, 1, 2]) if (was < at + lap * road.length && run.s >= at + lap * road.length) seen.push(`${name} ${run.lap} ${(run.car.position.y - road.at(at).y).toFixed(0)}`)
+  }
+  assert.deepEqual(seen, ['line 1 1', 'over 1 1', 'under 1 1', 'line 2 1', 'over 2 1', 'under 2 1', 'line 2 1']); assert(run.s >= LINE + road.length * 2)
 })
 test('no surface has enough grip to roll the car on the flat', () => {
   for (const { road: { grip } } of STAGES) for (const speed of [12, 20, 30]) for (const handbrake of [0, 1]) {

@@ -1,4 +1,6 @@
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/** What is left after dividing, never negative. */
+export const mod = (v: number, n: number) => (v % n + n) % n
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
 /** Repeatable random numbers from 0 to 1. */

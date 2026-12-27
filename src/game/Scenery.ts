@@ -4,12 +4,12 @@ import {
 import type { Material, Vector3 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { COLOUR, inkMaterial, mark, repaint } from './Ink'
-import { dress, GROUND } from './Places'
+import { dress, GROUND, TIMBER } from './Places'
 import { clamp, random, smooth } from '../sim/maths'
 import { call, findCorners } from '../sim/Notes'
 import type { Corner, Pace } from '../sim/Notes'
 import type { Road } from '../sim/Road'
-import { finish, START } from '../sim/Run'
+import { finish, LINE } from '../sim/Run'
 import type { Ground, Post } from '../sim/Vehicle'
 
 const GRID = 4, CHUNK = 25 // the land is drawn in squares of 25 × 4 m
@@ -61,11 +61,12 @@ export class Scenery implements Ground {
     this.road = road; this.corners = findCorners(road)
     const { half, wall } = road.stage, side = [...road.stage.road.dust ? [0.55, 0.55, 0.95, 0.95, 1.9] : [half / 2], half, half, ...wall ? [half + 0.2, wall - 0.6, wall, wall + 0.5, wall + 1.4, wall + 2.6, wall + 5] : [0.7, 1.5, 2.5, 4.4, 6.9].map(o => half + o)]
     this.across = [...side.map(o => -o).reverse(), 0, ...side]
-    this.land(); this.track(); this.notes(); this.gate(START + 4); this.gate(finish(road)); dress(this)
+    this.land(); this.track(); this.notes(); this.gate(LINE); if (road.closed) this.bridge(); else this.gate(finish(road))
+    dress(this)
   }
-  groundAt(x: number, z: number) { return this.road.groundAt(x, z) }
-  surfaceAt(x: number, z: number) { return this.road.surfaceAt(x, z) }
-  wallAt(x: number, z: number) { return this.road.wallAt(x, z) }
+  groundAt(x: number, z: number, y: number) { return this.road.groundAt(x, z, y) }
+  surfaceAt(x: number, z: number, y: number) { return this.road.surfaceAt(x, z, y) }
+  wallAt(x: number, z: number, y: number) { return this.road.wallAt(x, z, y) }
   /** Frees the graphics memory, for when another stage takes over. */
   dispose() {
     this.root.traverse(o => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as Material).dispose(); if (o instanceof InstancedMesh) o.dispose() } })
@@ -97,30 +98,38 @@ export class Scenery implements Ground {
     }
   }
 
-  /** The road with its verges, in 60 m lengths. Each edge and wheel rut is its own panel or object, so it gets drawn as a line. */
+  /**
+   * The road with its verges, in 60 m lengths. Each edge and wheel rut is its own panel or object, so it gets drawn as a line.
+   * A ramp has boarded sides, down to the land beside it, and a bridge has nothing beside it.
+   */
   private track() {
-    const { across, road: { stage } } = this, reach = across.at(-1)!, ruts = stage.road.dust > 0, fill = GROUND[stage.place]
+    const { across, road, road: { stage, bridge, closed, length } } = this, edge = (stage.wall ?? 0) + 0.5, reach = across.at(-1)!, ruts = stage.road.dust > 0, fill = GROUND[stage.place]
     const verge = inkMaterial({ id: 1, fill }), surface = inkMaterial({ id: 2, fill: ruts ? undefined : COLOUR.tarmac }), rut = (o: number) => ruts && Math.abs(o) >= 0.55 && Math.abs(o) <= 0.95
-    const run = 60, steps = 60
-    for (let from = -run; from < this.road.length + run; from += run) for (const kind of ['verge', 'road'] as const) {
-      const p: number[] = [], ink: number[] = [], index: number[] = []
+    const run = 60, boards = inkMaterial({ fill: TIMBER })
+    for (let from = closed ? 0 : -run; from < length + (closed ? 0 : run); from += run) for (const kind of bridge ? ['verge', 'road', 'boards'] as const : ['verge', 'road'] as const) {
+      const p: number[] = [], ink: number[] = [], index: number[] = [], steps = closed ? Math.min(run, length - from) : run
       for (let i = 0; i <= steps; i++) {
-        const s = from + i / steps * run, a = this.road.at(s), over = s < 0 ? s : Math.max(0, s - this.road.length)
+        const s = from + i, a = road.at(s), over = closed ? 0 : s < 0 ? s : Math.max(0, s - length), raised = road.raised(s)
         for (const o of across) {
           const x = a.x + Math.cos(a.heading) * o + Math.sin(a.heading) * over, z = a.z - Math.sin(a.heading) * o + Math.cos(a.heading) * over
-          p.push(x, this.road.heightAt(x, z) - (rut(o) ? 0.02 : 0) - smooth(reach - 2, reach, Math.abs(o)) * 0.06, z); ink.push(0, 0)
+          p.push(x, road.heightAt(x, z, raised && Math.abs(o) > edge ? undefined : a.y) - (rut(o) ? 0.02 : 0) - smooth(reach - 2, reach, Math.abs(o)) * 0.06, z); ink.push(0, 0)
         }
       }
       for (let k = 0; k + 1 < across.length; k++) {
-        const a = across[k], b = across[k + 1]
-        if (a === b || (Math.abs((a + b) / 2) < stage.half) !== (kind === 'road')) continue
-        const inRut = rut((a + b) / 2)
-        for (let i = 0; i < steps; i++) { const q = i * across.length + k, r = q + across.length; index.push(q, q + 1, r, q + 1, r + 1, r) }
+        const a = across[k], b = across[k + 1], middle = Math.abs((a + b) / 2), inRut = rut(middle), side = middle > edge && middle < edge + 0.9 // the strip beside the barrier
+        if (a === b || (middle < stage.half) !== (kind === 'road')) continue
+        for (let i = 0; i < steps; i++) {
+          const raised = !!bridge && road.raised(from + i) && road.raised(from + i + 1)
+          if (raised && middle > edge && road.gap(from + i + 0.5, bridge.over) < bridge.span || (kind === 'boards') !== (raised && side) && kind !== 'road') continue
+          const q = i * across.length + k, r = q + across.length; index.push(q, q + 1, r, q + 1, r + 1, r)
+        }
         if (inRut) for (let i = 0; i <= steps; i++) for (const c of [k, k + 1]) { const n = (i * across.length + c) * 2; ink[n] = 3; ink[n + 1] = 0.3 }
       }
-      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('ink', new BufferAttribute(new Float32Array(ink), 2)); g.setIndex(index)
+      if (!index.length) continue
+      let g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setAttribute('ink', new BufferAttribute(new Float32Array(ink), 2)); g.setIndex(index)
+      if (kind === 'boards') { g = g.toNonIndexed(); const a = g.attributes.ink; for (let i = 0; i < a.count; i++) a.setX(i, Math.floor(i / 6) % 2) } // upright boards, a metre wide
       g.computeVertexNormals()
-      const m = new Mesh(g, kind === 'road' ? surface : verge); m.receiveShadow = true; this.root.add(m)
+      const m = new Mesh(g, { road: surface, verge, boards }[kind]); m.receiveShadow = true; this.root.add(m)
     }
   }
 
@@ -131,6 +140,19 @@ export class Scenery implements Ground {
     m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); this.root.add(m)
     return m
   }
+  /** The gap that the bridge crosses: the edge of its deck, its underside, and the walls that hold it up. */
+  private bridge() {
+    const { road } = this, { over, under, span } = road.bridge!, edge = road.stage.wall! + 0.5, material = inkMaterial({ fill: TIMBER }), foot = road.at(under).y - 1.5, p: number[] = [], index: number[] = []
+    this.ribbon([[-edge, -0.03], [-edge, -0.65], [edge, -0.65], [edge, -0.03]], over - span, over + span, material)
+    for (const s of [over - span, over + span]) for (const side of [-edge - 0.9, -edge, edge, edge + 0.9]) {
+      const a = road.at(s, side), k = p.length / 3
+      p.push(a.x, Math.abs(side) > edge ? road.heightAt(a.x, a.z) : a.y - 0.4, a.z, a.x, foot, a.z)
+      if (side < edge + 0.9) index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
+    }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setIndex(index); g.computeVertexNormals()
+    const m = new Mesh(g, material); m.castShadow = m.receiveShadow = true; this.root.add(m)
+  }
+
   /** Many copies of a few shapes, grouped by where they are, so that those out of sight aren't drawn. */
   scatter(shapes: BufferGeometry[], material: Material, places: Place[], shadow = true) {
     const groups = new Map<string, Place[]>()
@@ -138,17 +160,17 @@ export class Scenery implements Ground {
     for (const [key, list] of groups) this.instances(shapes[+key.split(',')[2]], material, list, shadow)
   }
 
-  /** Pines in clumps, thinning out up the hills. `free` can keep them off something. */
-  trees(tries = 15000, free: (x: number, z: number) => boolean = () => true) {
+  /** Pines, or other shapes a metre high, in clumps, thinning out up the hills. `free` can keep them off something. */
+  trees(tries = 15000, free: (x: number, z: number) => boolean = () => true, shapes = [pine(1), pine(4), pine(8)], material = inkMaterial({ id: 0 }), tints?: string[]) {
     const r = random(5), { x0, z0, x1, z1 } = this.road.bounds, places: Place[] = []
     for (let n = 0; n < tries; n++) {
       const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), far = this.road.distance(x, z), pick = r(), size = 4.5 + r() * 5.5, turn = r() * 6, shape = Math.floor(r() * 3)
       if (far > 210 || pick < smooth(60, 230, far) * 0.75 || Math.sin(x * 0.043 + 1) + Math.cos(z * 0.037) + pick < -0.35) continue
       const near = this.road.near(x, z)
       if (near && near.d < this.road.stage.half + 3.7 + size * 0.12 || !free(x, z)) continue
-      places.push({ x, y: this.road.heightAt(x, z) - 0.1, z, size, turn, shape }); this.addPost(x, z, 0.12 + size * 0.024, true)
+      places.push({ x, y: this.road.heightAt(x, z) - 0.1, z, size, turn, shape, tint: tints?.[Math.floor(turn * 97) % tints.length] }); this.addPost(x, z, 0.12 + size * 0.024, true)
     }
-    this.scatter([pine(1), pine(4), pine(8)], inkMaterial({ id: 0 }), places)
+    this.scatter(shapes, material, places)
   }
 
   pebbles() {
@@ -164,7 +186,7 @@ export class Scenery implements Ground {
     const p: number[] = [], index: number[] = []
     for (const [from, to, left, right] of patches) for (let i = 0, n = Math.ceil((to - from) / 2); i <= n; i++) {
       const k = p.length / 3
-      for (const side of [left, right]) { const a = this.road.at(from + (to - from) * i / n, side); p.push(a.x, this.road.heightAt(a.x, a.z) + 0.035, a.z) }
+      for (const side of [left, right]) { const a = this.road.at(from + (to - from) * i / n, side); p.push(a.x, this.road.heightAt(a.x, a.z, a.y) + 0.035, a.z) }
       if (i < n) index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
     }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); g.setIndex(index); g.computeVertexNormals()
@@ -203,7 +225,7 @@ export class Scenery implements Ground {
       const g = new ShapeGeometry(new Shape(arrow(clamp(corner.turn, -1.3, 1.3), 0.85, 3)), 1), p = g.attributes.position, a = this.road.at(Math.max(12, corner.start - 26))
       for (let i = 0; i < p.count; i++) {
         const side = -p.getX(i), along = p.getY(i) * 1.25, x = a.x + Math.cos(a.heading) * side + Math.sin(a.heading) * along, z = a.z - Math.sin(a.heading) * side + Math.cos(a.heading) * along
-        p.setXYZ(i, x, this.road.heightAt(x, z) + 0.045, z)
+        p.setXYZ(i, x, this.road.heightAt(x, z, a.y) + 0.045, z)
       }
       g.computeVertexNormals()
       const m = new Mesh(g, paint); m.receiveShadow = true; this.root.add(m)
@@ -235,14 +257,12 @@ export class Scenery implements Ground {
   /** The colour of each sign follows how fast you are going. Returns the next corner and how far off it is. */
   update(s: number, speed: number, dt: number) {
     let next: { corner: Corner; distance: number; pace: Pace } | null = null
+    const { closed, length } = this.road, end = finish(this.road)
     for (const sign of this.signs) {
-      const distance = sign.corner.start - s
-      if (sign.corner.end < s - 5 || distance > 260) continue
-      if (distance > 0 || !next) {
-        const pace = distance > -2 ? call(sign.corner, distance, speed) : sign.pace
-        if (pace !== sign.pace) this.colour(sign, pace)
-      }
-      if (!next && s < sign.corner.end) next = { corner: sign.corner, distance: Math.max(0, distance), pace: sign.pace }
+      const { corner } = sign, lap = closed ? Math.max(0, Math.ceil((s - 5 - corner.end) / length)) * length : 0, distance = corner.start + lap - s // the next time round
+      if (corner.end + lap < s - 5 || distance > 260 || corner.start + lap > end) continue
+      if (distance > -2) { const pace = call(corner, distance, speed); if (pace !== sign.pace) this.colour(sign, pace) }
+      if (s < corner.end + lap && (!next || distance < next.distance)) next = { corner, distance: Math.max(0, distance), pace: sign.pace }
     }
     this.falling = this.falling.filter(f => {
       f.tip = Math.min(1, f.tip + dt * 2.4)

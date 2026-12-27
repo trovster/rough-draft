@@ -24,10 +24,14 @@ svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round
 .detail:empty { display: none; }
 .detail { margin: 0; background: var(--paper); padding: 2px 10px; }
 
-.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 250px)); gap: 14px; width: 100%; justify-content: center; }
-button.card { display: grid; justify-items: start; align-content: start; gap: 3px; min-width: 0; padding: 14px 16px 15px; text-align: left; }
-.card svg { width: 100%; height: clamp(64px, 15vmin, 130px); margin-bottom: 8px; stroke-width: 4; }
+/* Eight cards: the maps take the height that is left over. If that isn't enough, the screen scrolls. */
+.stages { justify-content: safe center; overflow-y: auto; touch-action: pan-y; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 250px)); gap: 18px 14px; width: 100%; justify-content: center; }
+button.card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 14px 16px 15px; text-align: left; font-size: clamp(16px, 2.5vw, 30px); touch-action: pan-y; }
+.card svg { width: 100%; flex: none; height: clamp(34px, 50dvh - 228px, 130px); margin-bottom: 8px; stroke-width: 4; }
 .card path { vector-effect: non-scaling-stroke; }
+.card .gap { stroke: var(--card); stroke-width: 13; stroke-linecap: butt; }
+.card em { position: absolute; left: 10px; top: -13px; padding: 3px 9px 4px; background: var(--ink); color: var(--card); border-radius: 7px 5px 8px 4px; font: italic 800 15px/1 'Barlow Condensed', sans-serif; letter-spacing: .03em; white-space: nowrap; }
 .card circle { stroke-width: 2; vector-effect: non-scaling-stroke; }
 .card span { font: 400 15px/1.25 'Share Tech Mono', ui-monospace, monospace; text-transform: none; }
 
@@ -93,16 +97,18 @@ button.horn { right: calc(82px + var(--r)); }
 .touch .speed { bottom: auto; top: calc(108px + var(--t)); padding: .3em .7em; }
 .touch .speed b { font-size: 40px; }
 
-@media (max-width: 900px) and (min-height: 481px) { .cards { grid-template-columns: repeat(2, minmax(0, 280px)); } }
+@media (max-width: 700px) and (min-height: 481px) { .cards { grid-template-columns: repeat(2, minmax(0, 280px)); } }
 /* The same shape at which the camera moves the car up */
 @media (max-aspect-ratio: 11/10) {
   .garage { align-items: center; justify-content: flex-end; padding: calc(20px + var(--t)) 20px calc(34px + var(--b)); }
 }
 @media (max-width: 700px) {
-  .stages h2 { font-size: 46px; margin: 0; }
-  button.card { padding: 10px 11px 12px; font-size: clamp(19px, 5.8vw, 25px); }
+  .stages.screen { padding: calc(14px + var(--t)) 12px calc(14px + var(--b)); }
+  button.card { padding: 9px 10px; font-size: clamp(16px, 5.3vw, 25px); }
   .card span { font-size: clamp(12px, 3.3vw, 14px); }
-  .cards { gap: 10px; }
+  .cards { gap: 16px 10px; }
+  .card em { left: 6px; font-size: 13px; }
+  .card svg { height: clamp(34px, (100dvh - var(--t) - var(--b)) / 4 - 129px, 130px); }
   .title { justify-content: space-between; align-items: center; padding: calc(24px + var(--t)) 20px calc(34px + var(--b)); }
   .keys { font-size: 12px; }
   .times { left: calc(12px + var(--l)); top: calc(12px + var(--t)); }
@@ -115,20 +121,24 @@ button.horn { right: calc(82px + var(--r)); }
   .note { left: auto; right: calc(12px + var(--r)); translate: none; flex-direction: row-reverse; gap: 6px; }
   .big { top: 38%; }
 }
-@media (max-width: 360px) { .title .row button { font-size: 28px; min-width: 0; padding: 0 .6em; } }
+/* Back moves up beside the heading. */
+@media (max-width: 700px), (max-height: 480px) {
+  .stages h2 { font-size: 40px; margin: 0; }
+  .stages > button.plate { position: absolute; left: calc(12px + var(--l)); top: calc(12px + var(--t)); min-width: 0; min-height: 44px; font-size: 22px; }
+}
+@media (max-width: 360px) { .title .row button { font-size: 28px; min-width: 0; padding: 0 .6em; } .stages h2 { font-size: 34px; } .times span { font-size: 14px; } }
 @media (max-height: 480px) {
   .title { gap: 10px; }
   .title h1 { width: min(46vw, 96vh); }
   .screen { flex-flow: row wrap; align-content: center; }
   .title.screen { flex-flow: column nowrap; align-content: normal; }
   .screen h2, .final, .detail { flex-basis: 100%; }
-  .stages h2 { font-size: 34px; margin: 0; }
-  .stages.screen { gap: 10px; }
-  .cards { gap: 10px; }
-  button.card { padding: 9px 11px 10px; font-size: 22px; }
+  .stages.screen { flex-flow: column nowrap; align-content: normal; gap: 16px; padding-top: calc(14px + var(--t)); padding-bottom: calc(14px + var(--b)); }
+  .cards { gap: 16px 10px; }
+  button.card { padding: 9px 11px 10px; font-size: clamp(16px, 2.5vw, 22px); }
   .card span { font-size: 12px; }
-  .card svg { height: 70px; margin-bottom: 4px; }
-  .stages > button { min-height: 48px; }
+  .card em { font-size: 13px; }
+  .card svg { height: clamp(34px, 50dvh - 140px, 130px); margin-bottom: 4px; }
   .garage.screen { flex-flow: column nowrap; align-content: normal; gap: 12px; padding-left: calc(20px + var(--l)); }
   .garage form { gap: 12px; padding: 14px 18px 16px; }
   .final { flex-basis: auto; }

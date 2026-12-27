@@ -93,7 +93,7 @@ export class Game {
     const road = this.roads[index]
     if (road !== this.road) {
       this.scenery?.dispose(); this.road = this.cameras.road = road; this.scenery = new Scenery(road); this.bot = new Bot(road); this.scene.add(this.scenery.root)
-      this.ink.shadow = { forest: 0.942, moor: 0.8, city: 0.6, snow: 0.62 }[road.stage.place] // lighter among houses, which shade whole streets, and on snow
+      this.ink.shadow = { forest: 0.942, wood: 0.8, moor: 0.8, showground: 0.8, desert: 0.7, city: 0.6, stadium: 0.62, snow: 0.62 }[road.stage.place] // lighter among houses, which shade whole streets, and on snow
       saveStage(road.stage.id)
     }
     this.fresh(0)

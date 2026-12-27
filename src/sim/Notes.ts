@@ -12,7 +12,8 @@ const cornering = (road: Road) => road.stage.road.grip * 0.72 * 9.81, braking = 
 /** The fastest speed at every point of the road that still leaves room to brake for whatever is ahead. */
 export function paceNotes(road: Road) {
   const grip = cornering(road), brake = braking(road), pace = road.curve.map(c => Math.min(TOP, Math.sqrt(grip / Math.max(Math.abs(c), 1e-4))))
-  for (let i = pace.length - 2; i >= 0; i--) pace[i] = Math.min(pace[i], Math.sqrt(pace[i + 1] ** 2 + 2 * brake * STEP))
+  const n = pace.length
+  for (let i = (road.closed ? 2 * n : n) - 2; i >= 0; i--) pace[i % n] = Math.min(pace[i % n], Math.sqrt(pace[(i + 1) % n] ** 2 + 2 * brake * STEP)) // twice round a circuit, to brake for its start
   return pace
 }
 

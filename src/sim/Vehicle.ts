@@ -30,11 +30,12 @@ export interface DriveInput { steer: number; throttle: number; brake: number; ha
 /** Something round to hit. Trees are solid. Boards and bales go over, and `dx`, `dz` say which way. */
 export interface Post { x: number; z: number; r: number; solid: boolean; down: boolean; dx: number; dz: number }
 export interface Ground {
-  groundAt(x: number, z: number): number
-  surfaceAt(x: number, z: number): Surface
+  /** `y` is the height of whatever is asking: under a bridge or on it. */
+  groundAt(x: number, z: number, y: number): number
+  surfaceAt(x: number, z: number, y: number): Surface
   postsNear(x: number, z: number): Post[]
   /** How far a point is through a barrier, if it is, and the direction back out. */
-  wallAt?(x: number, z: number): { depth: number; x: number; z: number } | null
+  wallAt?(x: number, z: number, y: number): { depth: number; x: number; z: number } | null
 }
 export interface Wheel {
   mount: Vector3; front: boolean; side: number; droop: number; length: number; load: number; grounded: boolean
@@ -134,11 +135,11 @@ export class Vehicle {
     this.grounded = 0
     for (const w of this.wheels) {
       const offset = w.mount.clone().applyQuaternion(this.rotation), hub = this.position.clone().add(offset).addScaledVector(up, -w.droop)
-      const h = world.groundAt(hub.x, hub.z), e = 0.3
-      w.normal.set(h - world.groundAt(hub.x + e, hub.z), e, h - world.groundAt(hub.x, hub.z + e)).normalize()
+      const h = world.groundAt(hub.x, hub.z, hub.y), e = 0.3
+      w.normal.set(h - world.groundAt(hub.x + e, hub.z, hub.y), e, h - world.groundAt(hub.x, hub.z + e, hub.y)).normalize()
       const gap = (hub.y - h) * w.normal.y - CAR.wheelRadius, lean = up.dot(w.normal), was = w.length
       w.grounded = lean > 0.25 && gap < 0 && gap > -1.2
-      w.surface = w.grounded ? world.surfaceAt(hub.x, hub.z) : null
+      w.surface = w.grounded ? world.surfaceAt(hub.x, hub.z, hub.y) : null
       w.length = w.grounded ? Math.max(w.droop - CAR.travel - 0.06, w.droop + gap / lean) : Math.min(w.droop, w.length + 2.2 * dt)
       w.point.copy(this.position).add(offset).addScaledVector(up, -w.length).addScaledVector(w.normal, -CAR.wheelRadius)
       w.load = 0
@@ -189,7 +190,7 @@ export class Vehicle {
 
     // 3. Bodywork on the ground.
     for (const corner of CORNERS) {
-      const offset = corner.clone().applyQuaternion(this.rotation), p = this.position.clone().add(offset), depth = world.groundAt(p.x, p.z) - p.y
+      const offset = corner.clone().applyQuaternion(this.rotation), p = this.position.clone().add(offset), depth = world.groundAt(p.x, p.z, p.y) - p.y
       if (depth <= 0) continue
       const v = this.velocityAt(offset), push = clamp(depth * 70000 - v.y * 2600, 0, 30000), slide = Math.hypot(v.x, v.z)
       const rub = Math.min(push * 0.45, slide * CAR.mass / 8 / dt) / Math.max(slide, 1e-4)
@@ -231,7 +232,7 @@ export class Vehicle {
       this.bounce(l.clone().multiplyScalar(cx).addScaledVector(f, cz), n, c.r - gap, 0)
     }
     if (world.wallAt) for (const a of [-HALF_WIDTH, HALF_WIDTH]) for (const b of [-HALF_LENGTH, HALF_LENGTH]) {
-      const offset = l.clone().multiplyScalar(a).addScaledVector(f, b), hit = world.wallAt(this.position.x + offset.x, this.position.z + offset.z)
+      const offset = l.clone().multiplyScalar(a).addScaledVector(f, b), hit = world.wallAt(this.position.x + offset.x, this.position.z + offset.z, this.position.y)
       if (hit) this.bounce(offset, new Vector3(hit.x, 0, hit.z), hit.depth, 0.25)
     }
   }

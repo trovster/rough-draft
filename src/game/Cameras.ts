@@ -24,9 +24,9 @@ export class Cameras {
     go.y *= 0.45; this.direction.lerp(go.normalize(), ease(snap ? 1 : 5.5)).normalize()
     const want = position.clone().addScaledVector(this.direction, -(5.1 + pace * 0.9 + tall * 2.2))
     want.y = position.y + 1.45 + tall * 0.9 - this.direction.y * 3
-    const { wall } = this.road.stage, near = wall ? this.road.near(want.x, want.z) : null, over = near ? Math.abs(near.side) - wall! - 1.6 : 0
+    const { wall } = this.road.stage, near = wall ? this.road.near(want.x, want.z, position.y) : null, over = near ? Math.abs(near.side) - wall! - 1.6 : 0
     if (over > 0) { const { heading } = this.road.at(near!.s), k = -Math.sign(near!.side) * over; want.x += Math.cos(heading) * k; want.z -= Math.sin(heading) * k } // not inside a house
-    want.y = Math.max(want.y, this.road.heightAt(want.x, want.z) + 0.8)
+    want.y = Math.max(want.y, this.road.heightAt(want.x, want.z, position.y) + 0.8)
     if (!snap) c.position.addScaledVector(car.velocity, dt)
     c.position.lerp(want, ease(10))
     // The height follows more slowly, so the car drops away over a crest and squashes down when it lands
@@ -53,10 +53,10 @@ export class Cameras {
       let ahead = 46
       const here = this.road.at(s).heading, { wall, half } = this.road.stage
       while (wall && ahead > 18 && Math.abs(this.road.at(s + ahead).heading - here) > 0.7) ahead -= 4 // houses hide the far side of a bend
-      const at = clamp(s + ahead, 0, this.road.length - 6), bend = this.road.curve[Math.round(at / 2)]
+      const at = this.road.closed ? s + ahead : clamp(s + ahead, 0, this.road.length - 6), bend = this.road.curve[this.road.index(at)]
       this.side = Math.abs(bend) > 0.004 ? -Math.sign(bend) : -this.side
       const p = this.road.at(at, this.side * (wall ? wall - 0.35 : half + 2.1))
-      this.spot = { s: at, at: new Vector3(p.x, this.road.heightAt(p.x, p.z) + 1.15, p.z) }
+      this.spot = { s: at, at: new Vector3(p.x, this.road.heightAt(p.x, p.z, p.y) + 1.15, p.z) }
     }
     c.position.copy(this.spot.at)
     const d = c.position.distanceTo(position), wide = Math.min(1, c.aspect / 1.5)

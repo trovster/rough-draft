@@ -9,9 +9,10 @@ import { flat } from './Scenery'
 import type { Place, Scenery } from './Scenery'
 
 // Strong colours belong to the corner signs, so everything here is a pale wash.
-const WALL = '#fff', GLASS = '#c3ccd1', TILE = '#e3b9a0', SLATE = '#bcc7d0', COPPER = '#bfd3c6', SHUTTER = '#b9c9bd', SEA = '#cfe0ea', CANVAS = '#a9c4dc', TIMBER = '#dccbb0'
+const WALL = '#fff', GLASS = '#c3ccd1', TILE = '#e3b9a0', SLATE = '#bcc7d0', COPPER = '#bfd3c6', SHUTTER = '#b9c9bd', SEA = '#cfe0ea', CANVAS = '#a9c4dc'
+export const TIMBER = '#dccbb0'
 const PLASTER = ['#fdfbf4', '#f6ead4', '#f4e0d6', '#ede8da', '#f6efd6', '#e6eae8']
-export const GROUND: Record<Stage['place'], string | undefined> = { forest: undefined, city: '#f1ece0', snow: '#e6eef4', moor: '#e8e6cd' }
+export const GROUND: Record<Stage['place'], string | undefined> = { forest: undefined, city: '#f1ece0', snow: '#e6eef4', moor: '#e8e6cd', showground: '#e6ebd2', stadium: '#ebe8dc', wood: '#f0e4ca', desert: '#f3e2c2' }
 
 /** One part of something built from several. The panel number separates it from its neighbours with a thin line. */
 function part(g: BufferGeometry, colour: string, panel = 0, tone = 0) {
@@ -23,6 +24,8 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
 const pane = (w: number, h: number, x: number, y: number, z: number, turn: number, colour: string, panel: number, tone = 0) => part(new PlaneGeometry(w, h).rotateY(turn).translate(x, y, z), colour, panel, tone)
 /** A roof with four sloping sides, flat on top if `top` is more than 0. */
 const hip = (w: number, d: number, h: number, top: number, x: number, y: number, z: number, colour: string) => part(new CylinderGeometry(top / Math.SQRT2, 1 / Math.SQRT2, h, 4, 1).rotateY(Math.PI / 4).scale(w, 1, d).translate(x, y + h / 2, z), colour, 1, 0.12)
+
+const CLOTHES = ['#fdfbf4', '#efcfc6', '#cfdce8', '#efe3ae', '#d6e4cc', '#e2d3e4', '#c9c6bd'], AUTUMN = ['#f4e6c3', '#f1dac6', '#edcdbf', '#efe9cc', '#e2e6cb', '#f6eedb']
 
 interface House { w: number; d: number; floors: number; roof: 'tiles' | 'slate' | 'flat'; balconies?: boolean; awning?: boolean }
 /** A town house. Its front is at z = 0, facing +z, and its walls carry on down for building on a slope. */
@@ -92,6 +95,11 @@ function boat(length: number, wide: number, mast: boolean) {
   const m = mergeGeometries(parts); m.computeVertexNormals(); return m
 }
 
+const LOOKS: House[] = [
+  { w: 11, d: 11, floors: 4, roof: 'tiles', awning: true }, { w: 15, d: 12, floors: 5, roof: 'slate', balconies: true }, { w: 9, d: 10, floors: 3, roof: 'tiles' },
+  { w: 18, d: 13, floors: 6, roof: 'flat', balconies: true, awning: true }, { w: 13, d: 11, floors: 5, roof: 'tiles', balconies: true }, { w: 20, d: 14, floors: 9, roof: 'flat', balconies: true },
+]
+
 /** Keeps track of what has been built on, in 2 m squares. */
 function plots(scenery: Scenery) {
   const used = new Set<string>(), { road } = scenery, { half, wall } = road.stage, clear = (wall ?? half + 1.5) + 2.2
@@ -114,9 +122,22 @@ function plots(scenery: Scenery) {
   }
 }
 
+/** A white barrier along both sides of the road. */
+function barriers(scenery: Scenery) {
+  const { road } = scenery, wall = road.stage.wall!, rail = inkMaterial({ fill: COLOUR.white })
+  for (const out of [-1, 1]) scenery.ribbon([[0, 0.12], [0.1, 0.32], [0, 0.5], [0.1, 0.7], [0, 0.9]].map(([a, up]) => [out * (wall + a), up]), 0, road.length, rail)
+}
+/** A dashed line down the middle, and black and white kerbs on the inside of each bend. */
+function streetPaint(scenery: Scenery) {
+  const { road, corners } = scenery, half = road.stage.half, white = inkMaterial({ fill: COLOUR.white, line: 0.3, id: 3 }), black = inkMaterial({ tone: 1, line: 0.3, id: 3 }), kerbs: number[][][] = [[], []]
+  for (const c of corners) for (let s = c.start, i = 0; s < c.end; s += 1.6, i++) { const inside = -Math.sign(c.turn); kerbs[i % 2].push([s, s + 1.6, inside * (half - 0.35), inside * (half + 0.02)]) }
+  scenery.paint(kerbs[0], black); scenery.paint(kerbs[1], white)
+  scenery.paint(Array.from({ length: Math.floor(road.length / 9) }, (_, i) => [i * 9 + 2, i * 9 + 5, 0.07, -0.07]), white)
+}
+
 const TUNNEL = [1118, 1222], CASINO = 606
 function monteCarlo(scenery: Scenery) {
-  const { road, corners } = scenery, wall = road.stage.wall!, half = road.stage.half, r = random(12), land = plots(scenery), painted = inkMaterial({ painted: true, id: 0 }), end = road.length
+  const { road, corners } = scenery, wall = road.stage.wall!, r = random(12), land = plots(scenery), painted = inkMaterial({ painted: true, id: 0 }), end = road.length
   const ground = (x: number, z: number) => road.heightAt(x, z)
   const facing = (s: number, side: number) => road.at(s).heading - Math.sign(side) * Math.PI / 2 // looking at the road from that side
 
@@ -132,37 +153,28 @@ function monteCarlo(scenery: Scenery) {
   scenery.instances(new BoxGeometry(42, 0.35, 2.4), planks, jetties); scenery.scatter([boat(11, 3.4, false), boat(9, 2.8, true)], painted, boats)
   scenery.scatter([flat(mark(new PlaneGeometry(1.8, 0.07).rotateX(-Math.PI / 2), 0, 0.9))], inkMaterial({ line: 0, id: 0 }), ripples, false)
 
-  // Barriers, paint, and black and white kerbs on the inside of each bend
-  const rail = inkMaterial({ fill: COLOUR.white })
-  for (const out of [-1, 1]) scenery.ribbon([[0, 0.12], [0.1, 0.32], [0, 0.5], [0.1, 0.7], [0, 0.9]].map(([a, up]) => [out * (wall + a), up]), 0, end, rail)
-  const white = inkMaterial({ fill: COLOUR.white, line: 0.3, id: 3 }), black = inkMaterial({ tone: 1, line: 0.3, id: 3 }), kerbs: number[][][] = [[], []]
-  for (const c of corners) for (let s = c.start, i = 0; s < c.end; s += 1.6, i++) { const inside = -Math.sign(c.turn); kerbs[i % 2].push([s, s + 1.6, inside * (half - 0.35), inside * (half + 0.02)]) }
-  scenery.paint(kerbs[0], black); scenery.paint(kerbs[1], white)
-  scenery.paint(Array.from({ length: Math.floor(end / 9) }, (_, i) => [i * 9 + 2, i * 9 + 5, 0.07, -0.07]), white)
+  barriers(scenery); streetPaint(scenery)
 
   // The casino, then houses along the road, then the town up the hill, looking at the sea
-  const looks: House[] = [
-    { w: 11, d: 11, floors: 4, roof: 'tiles', awning: true }, { w: 15, d: 12, floors: 5, roof: 'slate', balconies: true }, { w: 9, d: 10, floors: 3, roof: 'tiles' },
-    { w: 18, d: 13, floors: 6, roof: 'flat', balconies: true, awning: true }, { w: 13, d: 11, floors: 5, roof: 'tiles', balconies: true }, { w: 20, d: 14, floors: 9, roof: 'flat', balconies: true },
-  ], houses: Place[] = []
+  const houses: Place[] = []
   const front = road.at(CASINO, -(wall + 13)), square = facing(CASINO, -1), shut = (s: number) => s > TUNNEL[0] - 4 && s < TUNNEL[1] + 4
   if (land.claim(front.x, front.z, square, 58, 20)) { const m = new Mesh(casino(), painted); m.position.set(front.x, ground(front.x, front.z), front.z); m.rotation.y = square; m.castShadow = m.receiveShadow = true; scenery.root.add(m) }
   const build = (x: number, z: number, turn: number, shape: number) => {
-    const { w, d } = looks[shape], y = ground(x, z)
+    const { w, d } = LOOKS[shape], y = ground(x, z)
     // Nothing stands between the harbour and the road
     if (y < 1.6 || Math.sin(turn) > 0.5 && x < 70 || !land.claim(x, z, turn, w, d)) return false
     houses.push({ x, y, z, size: 1, turn, shape, tint: PLASTER[Math.floor(r() * PLASTER.length)] }); return true
   }
   const forecourt = (x: number, z: number) => Math.hypot(x - front.x, z - front.z) < 30
   for (const out of [-1, 1]) for (let s = 4; s < end - 4;) {
-    const shape = Math.floor(r() * 5), p = road.at(s + looks[shape].w / 2, out * (wall + 2.6 + r() * 0.8))
-    s += !forecourt(p.x, p.z) && build(p.x, p.z, facing(s + looks[shape].w / 2, out), shape) ? looks[shape].w + (r() < 0.2 ? 5 : 0.5) : 2
+    const shape = Math.floor(r() * 5), p = road.at(s + LOOKS[shape].w / 2, out * (wall + 2.6 + r() * 0.8))
+    s += !forecourt(p.x, p.z) && build(p.x, p.z, facing(s + LOOKS[shape].w / 2, out), shape) ? LOOKS[shape].w + (r() < 0.2 ? 5 : 0.5) : 2
   }
   for (let i = 0; i < 6000 && houses.length < 420; i++) {
     const x = 45 + r() * 285, z = -640 + r() * 1000, far = road.distance(x, z)
     if (far > 22 && far < 190 && r() > far / 230 && !forecourt(x, z)) build(x, z, -Math.PI / 2 + Math.round(r() * 2 - 1) * 0.12, Math.floor(r() * 6))
   }
-  scenery.scatter(looks.map(house), painted, houses)
+  scenery.scatter(LOOKS.map(house), painted, houses)
   scenery.trees(5000, (x, z) => x > 20 && land.free(x, z) && !forecourt(x, z))
 
   // Palms by the water and in front of the casino, and lamps
@@ -215,6 +227,9 @@ function sheep() {
   for (const x of [-0.2, 0.2]) for (const z of [-0.32, 0.32]) parts.push(part(new CylinderGeometry(0.045, 0.04, 0.45, 5).translate(x, 0.2, z), WALL, 2, 0.9))
   return mergeGeometries(parts)
 }
+const tuft = () => mergeGeometries([-0.5, -0.15, 0.2, 0.55].map((a, i) => part(new ConeGeometry(0.05, 0.6, 3, 1, true).translate(0, 0.28, 0).rotateZ(a).rotateY(i * 1.4), WALL, i, 0.7)))
+const tinted = (places: Place[], tints: string[]) => places.map((p, i) => ({ ...p, tint: tints[i * 7 % tints.length] }))
+
 function vanishingPoint(scenery: Scenery) {
   const { road, corners } = scenery, half = road.stage.half, end = road.length, white = inkMaterial({ fill: COLOUR.white, line: 0.3, id: 3 }), painted = inkMaterial({ painted: true, id: 0 })
   scenery.paint([...Array.from({ length: Math.floor(end / 9) }, (_, i) => [i * 9 + 2, i * 9 + 5, 0.06, -0.06]), [0, end, half - 0.2, half - 0.3], [0, end, 0.3 - half, 0.2 - half]], white)
@@ -238,12 +253,133 @@ function vanishingPoint(scenery: Scenery) {
   scenery.scatter([chalet(SLATE, WALL)], painted, cottages)
   scenery.scatter([flat(new IcosahedronGeometry(1, 1).scale(1, 0.6, 0.85))], inkMaterial({ fill: COLOUR.white, id: 0 }), rocks)
   scenery.scatter([sheep()], painted, flock)
-  const tuft = mergeGeometries([-0.5, -0.15, 0.2, 0.55].map((a, i) => part(new ConeGeometry(0.05, 0.6, 3, 1, true).translate(0, 0.28, 0).rotateZ(a).rotateY(i * 1.4), WALL, i, 0.7)))
-  scenery.scatter([tuft], painted, around(scenery, 2, 5200, half + 1.1, 46, [0.5, 1.2]), false)
+  scenery.scatter([tuft()], painted, around(scenery, 2, 5200, half + 1.1, 46, [0.5, 1.2]), false)
   scenery.trees(900)
+}
+
+/** Someone watching, perhaps with both arms in the air. */
+function person(cheering: boolean) {
+  const parts = [box(0.3, 0.85, 0.2, 0, 0.42, 0, WALL, 1, 0.6), part(new CylinderGeometry(0.17, 0.2, 0.66, 7).translate(0, 1.15, 0), WALL), part(new SphereGeometry(0.14, 6, 4).translate(0, 1.64, 0), COLOUR.white, 2)]
+  for (const s of [-1, 1]) parts.push(part(new CylinderGeometry(0.05, 0.05, 0.62, 3, 1, true).translate(0, cheering ? 0.31 : -0.31, 0).rotateZ(cheering ? -s * 0.35 : s * 0.12).translate(s * 0.2, 1.42, 0), WALL, 3))
+  return mergeGeometries(parts)
+}
+/** Seven rows of seats, facing +z, most of them taken, and a roof if there is one. */
+function grandstand(seed: number, roof: boolean) {
+  const r = random(seed), w = 22, parts: BufferGeometry[] = []
+  for (let i = 0; i < 7; i++) {
+    parts.push(box(w, 1 + i * 0.55, 0.95, 0, 0.1 + i * 0.275, -i * 0.95 - 0.5, WALL, i % 2, 0.08))
+    for (let x = -w / 2 + 0.8; x < w / 2 - 0.5; x += 0.95) if (r() < 0.78) {
+      const y = 0.6 + i * 0.55, z = -i * 0.95 - 0.5, at = x + (r() - 0.5) * 0.3
+      parts.push(part(new CylinderGeometry(0.2, 0.24, 0.75, 6).translate(at, y + 0.36, z), CLOTHES[Math.floor(r() * CLOTHES.length)], 3 + i % 2), part(new IcosahedronGeometry(0.15, 0).translate(at, y + 0.92, z), COLOUR.white, 5))
+    }
+  }
+  parts.push(box(w + 0.4, 6.4, 0.3, 0, 2.6, -7, CANVAS, 6))
+  if (roof) { parts.push(part(new BoxGeometry(w + 1.2, 0.3, 8.4).rotateX(-0.1).translate(0, 7.3, -3.2), WALL, 7)); for (const x of [-w / 2, 0, w / 2]) parts.push(box(0.22, 7, 0.22, x, 3.6, -6.4, WALL, 8, 0.6)) }
+  return mergeGeometries(parts)
+}
+/** A marquee, with its sides in stripes. */
+function marquee() {
+  const parts = [hip(9, 7, 2.2, 0, 0, 2.6, 0, WALL), part(new CylinderGeometry(0.05, 0.05, 1, 5).translate(0, 5.1, 0), WALL, 2, 0.8)]
+  for (let i = 0; i < 8; i++) for (const [x, z, turn, wide] of [[(i - 3.5) * 1.1, 3.4, 0, 1.1], [(i - 3.5) * 1.1, -3.4, Math.PI, 1.1], [4.4, (i - 3.5) * 0.85, Math.PI / 2, 0.85], [-4.4, (i - 3.5) * 0.85, -Math.PI / 2, 0.85]]) parts.push(pane(wide, 3, x, 1.2, z, turn, i % 2 ? CANVAS : WALL, 3 + i % 2))
+  return mergeGeometries(parts)
+}
+const flag = () => {
+  const g = new PlaneGeometry(1.9, 1.1, 5, 1).translate(1, 5.6, 0), p = g.attributes.position
+  for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3) * 0.16)
+  return mergeGeometries([part(new CylinderGeometry(0.04, 0.06, 6.3, 6).translate(0, 3.1, 0), COLOUR.white, 0, 0.6), part(g, WALL, 1)])
+}
+/** Lamps on a mast, facing +z. */
+const floodlight = () => mergeGeometries([part(new CylinderGeometry(0.16, 0.34, 17, 7).translate(0, 8, 0), WALL, 0, 0.35), box(4.4, 2.7, 0.3, 0, 17, 0, WALL, 1, 0.3), ...[-1.4, 0, 1.4].flatMap(x => [16.4, 17.6].map(y => part(new CylinderGeometry(0.5, 0.42, 0.35, 10).rotateX(Math.PI / 2).translate(x, y, 0.3), COLOUR.lamp, 2)))])
+
+/** Round a special stage: barriers, grandstands on the outside, people all along it, and tents in the middle. */
+function arena(scenery: Scenery, town: boolean) {
+  const { road, corners } = scenery, wall = road.stage.wall!, r = random(31), land = plots(scenery), painted = inkMaterial({ painted: true, id: 0 }), stands: Place[] = [], people: Place[] = [], flags: Place[] = [], tents: Place[] = [], lights: Place[] = []
+  const at = (s: number, side: number, size = 1): Place => { const p = road.at(s, side); return { x: p.x, y: road.heightAt(p.x, p.z), z: p.z, size, turn: p.heading - Math.sign(side) * Math.PI / 2 } }
+  const outside = (s: number, out: number) => { const p = road.at(s, out * 60); return road.distance(p.x, p.z) > 52 }, near = (s: number, room: number) => corners.some(c => Math.abs(c.start + 4 - s) < room)
+  barriers(scenery)
+  for (const out of [-1, 1]) for (let s = 6; s < road.length; s += 4) { // near the ground, and not in front of a sign
+    const p = at(s + 11, out * (wall + 5.2))
+    if (outside(s + 11, out) && !road.raised(s) && !road.raised(s + 22) && !near(s + 11, 13) && land.claim(p.x, p.z, p.turn, 23, 8)) { stands.push({ ...p, y: Math.min(p.y, at(s, out * (wall + 5.2)).y, at(s + 22, out * (wall + 5.2)).y), shape: Math.floor(r() * 3) }); s += 26 }
+  }
+  for (const s of road.closed ? [40, 300, 420, 500, 700, 850] : []) for (const out of [-1, 1]) if (town && outside(s, out)) { const p = at(s, out * (wall + 17)); if (land.claim(p.x, p.z, p.turn, 3, 3)) lights.push(p) }
+  for (let i = 0; i < 1500; i++) {
+    const s = r() * road.length, side = (r() < 0.5 ? -1 : 1) * (wall + 1.5 + r() ** 2 * 3), p = at(s, side)
+    if (road.raised(s) || near(s, 3) || !land.free(p.x, p.z) || (road.near(p.x, p.z)?.d ?? 0) < wall + 1.4 || Math.sin(s * 0.09 + Math.sign(side)) + r() < 0.2) continue // in groups
+    people.push({ ...p, size: 0.92 + r() * 0.2, turn: p.turn + (r() - 0.5) * 0.7, shape: r() < 0.35 ? 1 : 0 })
+  }
+  for (let s = -36; s <= 60; s += 8) for (const out of [-1, 1]) if (!road.raised(s) && !near((s + road.length) % road.length, 4)) flags.push({ ...at(s, out * (wall + 1)), turn: 0.6 })
+  for (let i = 0; i < 400 && tents.length < (town ? 9 : 16); i++) {
+    const s = r() * road.length, out = r() < 0.5 ? -1 : 1, p = at(s, out * (wall + 13 + r() * 16)), turn = r() * 6
+    if (!outside(s, out) && land.claim(p.x, p.z, turn, 11, 9)) tents.push({ ...p, x: p.x - Math.sin(turn) * 4.5, z: p.z - Math.cos(turn) * 4.5, turn, size: 0.8 + r() * 0.3 })
+  }
+  scenery.scatter([1, 2, 3].map(i => grandstand(i, town || i === 2)), painted, stands)
+  scenery.scatter([person(false), person(true)], painted, tinted(people, CLOTHES)); scenery.scatter([flag()], painted, tinted(flags, ['#d8e2ee', '#f3e6b4', '#f0d2ca', '#d9e7cf']))
+  scenery.scatter([marquee()], painted, tents)
+  if (!town) { scenery.pebbles(); scenery.trees(9000, (x, z) => land.free(x, z) && road.distance(x, z) > 26); return }
+  streetPaint(scenery); scenery.scatter([floodlight()], painted, lights)
+  const houses: Place[] = [], { x0, x1, z0, z1 } = road.bounds, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2
+  for (let i = 0; i < 5000 && houses.length < 260; i++) { // the town all round, looking in
+    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), far = road.distance(x, z), shape = Math.floor(r() * 6), turn = Math.round(Math.atan2(cx - x, cz - z) * 8 / Math.PI) * Math.PI / 8, y = road.heightAt(x, z)
+    if (far > 48 && far < 230 && r() > far / 300 && land.claim(x, z, turn, LOOKS[shape].w, LOOKS[shape].d)) houses.push({ x, y, z, size: 1, turn, shape, tint: PLASTER[Math.floor(r() * PLASTER.length)] })
+  }
+  scenery.scatter(LOOKS.map(house), painted, houses); scenery.trees(3000, (x, z) => land.free(x, z) && road.distance(x, z) > 24)
+}
+
+/** A broad tree in full leaf, one metre high: a few ragged clumps on a trunk that forks. */
+function broadleaf(seed: number) {
+  const r = random(seed), parts = [part(new CylinderGeometry(0.018, 0.036, 0.5, 7).translate(0, 0.22, 0), COLOUR.white, 9, 0.6)]
+  for (const s of [-1, 1]) parts.push(part(new CylinderGeometry(0.008, 0.016, 0.3, 3, 1, true).translate(0, 0.15, 0).rotateZ(s * 0.6).rotateY(seed).translate(0, 0.38, 0), COLOUR.white, 9, 0.6))
+  for (let i = 0; i < 5; i++) {
+    const g = new SphereGeometry(0.18 + r() * 0.08, 7, 4), p = g.attributes.position, a = i * 1.7 + seed, out = i ? 0.17 + r() * 0.06 : 0, y = i ? 0.52 + r() * 0.26 : 0.8
+    for (let k = 0; k < p.count; k++) { const j = 0.86 + 0.28 * Math.abs(Math.sin(p.getX(k) * 41 + p.getY(k) * 57 + p.getZ(k) * 33 + seed)); p.setXYZ(k, p.getX(k) * j, p.getY(k) * j * 0.85, p.getZ(k) * j) }
+    parts.push(part(g.translate(Math.cos(a) * out, y, Math.sin(a) * out), WALL, i, i % 3 ? 0.06 : 0.2))
+  }
+  const g = mergeGeometries(parts); g.computeVertexNormals(); return g
+}
+function looseLeaf(scenery: Scenery) {
+  const { road } = scenery, half = road.stage.half, painted = inkMaterial({ painted: true, id: 0 }), r = random(17), leaves: Place[] = [], cottages = around(scenery, 14, 12, 20, 70, [0.9, 1.1], true)
+  scenery.scatter([chalet(TILE, WALL)], painted, cottages)
+  scenery.trees(11000, (x, z) => !cottages.some(c => Math.hypot(c.x - x, c.z - z) < 11), [broadleaf(1), broadleaf(4), broadleaf(7)], painted, AUTUMN)
+  // Fallen leaves, thickest at the edges, where they hide the ditch
+  for (let i = 0; i < 16000; i++) { const s = r() * road.length, side = (r() < 0.5 ? -1 : 1) * (half + (r() + r() + r() - 1.35) * 5), p = road.at(s, side); leaves.push({ x: p.x, y: road.heightAt(p.x, p.z) + 0.03, z: p.z, size: 0.7 + r() * 0.8, turn: r() * 6, tilt: (r() - 0.5) * 0.7 }) }
+  scenery.scatter([part(new CircleGeometry(0.11, 5).rotateX(-Math.PI / 2).scale(1, 1, 0.65), WALL)], painted, tinted(leaves, ['#ecd29a', '#e4b896', '#d9a08a', '#e3d6a0', '#d4b48e']), false)
+  const logs = around(scenery, 6, 60, half + 4.5, 26, [0.8, 1.2]); for (const p of logs) scenery.addPost(p.x, p.z, 0.8, true)
+  const log = (x: number, y: number, i: number) => part(new CylinderGeometry(0.3, 0.3, 3, 9).rotateX(Math.PI / 2).translate(x, y, 0), TIMBER, i, 0.15)
+  scenery.scatter([mergeGeometries([log(-0.62, 0.25, 0), log(0, 0.25, 1), log(0.62, 0.25, 2), log(-0.31, 0.78, 3), log(0.31, 0.78, 4)])], painted, logs)
+}
+
+/** Layers of rock with a flat top, one metre high and about as wide. */
+function mesa(seed: number) {
+  const r = random(seed), parts: BufferGeometry[] = []
+  for (let i = 0; i < 4; i++) {
+    const wide = 0.62 - i * 0.1 - r() * 0.03, g = new CylinderGeometry(wide * (i % 2 ? 0.95 : 0.82), wide, 0.3, 13, 1), p = g.attributes.position
+    for (let k = 0; k < p.count; k++) { const a = Math.atan2(p.getZ(k), p.getX(k)), j = 1 + 0.13 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 7 + seed * 2); p.setX(k, p.getX(k) * j); p.setZ(k, p.getZ(k) * j) }
+    parts.push(part(g.translate(0, i * 0.25 + 0.05, 0), WALL, i, i % 2 ? 0.05 : 0.22))
+  }
+  return mergeGeometries(parts)
+}
+function cactus() {
+  const post = (h: number, wide: number, x: number, y: number, i: number) => mergeGeometries([part(new CylinderGeometry(wide, wide, h, 9).translate(x, y + h / 2, 0), WALL, i, 0.18), part(new SphereGeometry(wide, 9, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(x, y + h, 0), WALL, i, 0.18)])
+  const arm = (x: number, y: number) => part(new CylinderGeometry(0.13, 0.13, Math.abs(x), 8).rotateZ(Math.PI / 2).translate(x / 2, y, 0), WALL, 3, 0.18)
+  return mergeGeometries([post(3.3, 0.23, 0, -0.1, 0), arm(0.75, 1.3), post(1.1, 0.15, 0.75, 1.2, 1), arm(-0.65, 1.8), post(0.8, 0.14, -0.65, 1.7, 2)])
+}
+function dryPoint(scenery: Scenery) {
+  const { road } = scenery, half = road.stage.half, painted = inkMaterial({ painted: true, id: 0 }), r = random(23), STONE = ['#ecc3a2', '#f0d0ae', '#e6b698', '#f2dcc0'], mesas: Place[] = [], { x0, x1, z0, z1 } = road.bounds
+  for (let i = 0; i < 1500 && mesas.length < 60; i++) {
+    const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0), far = road.distance(x, z), size = 22 + r() * 40
+    if (far > 24 + size * 0.75 && far < 280 && !mesas.some(m => Math.hypot(m.x - x, m.z - z) < (m.size + size) * 0.6)) mesas.push({ x, y: road.heightAt(x, z) - 3, z, size, turn: r() * 6, shape: Math.floor(r() * 3) })
+  }
+  scenery.scatter([mesa(2), mesa(5), mesa(9)], painted, tinted(mesas, STONE))
+  const cacti = around(scenery, 9, 260, half + 4, 80, [0.7, 1.3]), rocks = around(scenery, 5, 520, half + 4.6, 95, [0.3, 1.7])
+  for (const p of cacti) scenery.addPost(p.x, p.z, 0.3 * p.size, true)
+  for (const p of rocks) scenery.addPost(p.x, p.z, p.size * 0.8, true)
+  scenery.scatter([cactus()], painted, tinted(cacti, ['#cfdcc0', '#c6d6b8', '#d8e0c6']))
+  scenery.scatter([part(new IcosahedronGeometry(1, 1).scale(1, 0.7, 0.85), WALL)], painted, tinted(rocks, STONE))
+  scenery.scatter([tuft()], painted, tinted(around(scenery, 2, 2600, half + 1.1, 60, [0.6, 1.5]), ['#e6d9a8', '#dccf9e', '#d9d8b0']), false)
+  scenery.pebbles()
 }
 
 /** Everything that belongs to one kind of place. */
 export function dress(scenery: Scenery) {
-  ({ forest: () => { scenery.trees(); scenery.pebbles() }, city: monteCarlo, snow: whiteSpace, moor: vanishingPoint })[scenery.road.stage.place](scenery)
+  ({ forest: () => { scenery.trees(); scenery.pebbles() }, city: monteCarlo, snow: whiteSpace, moor: vanishingPoint, showground: s => arena(s, false), stadium: s => arena(s, true), wood: looseLeaf, desert: dryPoint } as Record<Stage['place'], (scenery: Scenery) => void>)[scenery.road.stage.place](scenery)
 }
