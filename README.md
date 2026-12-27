@@ -12,10 +12,10 @@ The car sits on soft springs, so it squats when you accelerate, dives when you b
 
 | Stage | Length | Surface | |
 | --- | --- | --- | --- |
-| First Sketch | 1.8 km | Gravel | Crests and hairpins through the pines |
-| Monte Carlo | 1.5 km | Tarmac | City streets between barriers: the harbour, the casino, two hairpins and a tunnel |
-| White Space | 1.7 km | Snow | Over a mountain between snow banks, with little grip |
-| Vanishing Point | 2.1 km | Tarmac | Fast bends and blind crests across a moor |
+| First Sketch | 1.1 miles | Gravel | Crests and hairpins through the pines |
+| Monte Carlo | 0.9 miles | Tarmac | City streets between barriers: the harbour, the casino, two hairpins and a tunnel |
+| White Space | 1.0 mile | Snow | Over a mountain between snow banks, with little grip |
+| Vanishing Point | 1.3 miles | Tarmac | Fast bends and blind crests across a moor |
 
 **Car** on the title screen paints it green, yellow, orange or red, and gives it a number from 00 to 99. That and your best time on each stage are kept in the browser.
 
@@ -25,17 +25,29 @@ The car sits on soft springs, so it squats when you accelerate, dives when you b
 | Go / brake and reverse | Buttons, right | ↑ / ↓ or W / S |
 | Handbrake | Button above the brake | Space |
 | Back on the road (5 s penalty) | Button above the steering | R |
+| Horn | Button, top right | H |
+| Sound on or off | Button on the title and pause screens | M |
 | Pause | Button, top right | P or Escape |
 
-It is an early version: one model of car, with no sound yet.
+It is an early version, with one model of car.
 
 ## Development
 
-Use Node 24 (`.nvmrc`). Run `npm ci`, then `npm run dev`. `npm test` checks the road, the corner notes and the car, and has a bot drive every stage. `npm run build` type-checks and builds `dist/`. The icons, logo and social card are generated: see [docs/artwork.md](docs/artwork.md).
+Use Node 24 (`.nvmrc`). Run `npm ci`, then `npm run dev`. `npm test` checks the road, the corner notes, the car and the sounds, and has a bot drive every stage. `npm run build` type-checks and builds `dist/`. The icons, logo and social card are generated: see [docs/artwork.md](docs/artwork.md).
 
 - `src/sim/`: the car, road, corner notes and clock. A new stage is an entry in `Stages.ts`: its surface, its land and a list of straights and bends. Nothing in here draws, so it all runs in the tests. The car's settings are in `CAR` in `Vehicle.ts`.
-- `src/game/`: the drawing. `Ink.ts` turns the scene into pen lines, `CarModel.ts` builds the car, `Scenery.ts` builds the road, signs and trees, and `Places.ts` adds what belongs to one kind of place, such as the city.
+- `src/game/`: the drawing. `Ink.ts` turns the scene into pen lines, `CarModel.ts` builds the car, `Scenery.ts` builds the road, signs and trees, and `Places.ts` adds what belongs to one kind of place, such as the city. `Sound.ts` mixes four recordings of an engine to match the revs.
 
 ## Credits
 
 The car is drawn from scratch, using ZJ's [Quill - Mini cooper 1275S RALLY](https://sketchfab.com/3d-models/quill-mini-cooper-1275s-rally-ae9b8a25907d4620bdc718ed2c182dc8) ([CC Attribution](https://creativecommons.org/licenses/by/4.0/)) as a guide.
+
+The sounds are cut from these recordings. The engine's were also brought to a steady pitch, so that they loop.
+
+| Sound | From | Licence |
+| --- | --- | --- |
+| Engine, idling | [A 1976 Mini Cooper](https://freesound.org/people/Dokuta_Gerovv/sounds/686742/) by Dokuta_Gerovv | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Engine, pulling | [Renault 19 underhood acceleration](https://freesound.org/people/lovretta/sounds/141240/) by lovretta | CC0 |
+| Gravel and snow | [Car driving on gravel](https://freesound.org/people/kyles/sounds/637162/) by kyles | CC0 |
+| Tyres and knocks | [Starter Kit Racing](https://github.com/KenneyNL/Starter-Kit-Racing) by Kenney, with the skid by [Landeplage](https://github.com/Landeplage) | CC0 |
+| Starting up, and the horn | [Mixkit](https://mixkit.co/free-sound-effects/car/) | [Mixkit Sound Effects Free License](https://mixkit.co/license/#sfxFree): not to be passed on by themselves |

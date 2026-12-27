@@ -42,4 +42,6 @@ export class Run {
     if (this.lost > 3) this.recover()
   }
 }
+/** Miles, then metres for the last 1000. */
+export const distance = (m: number, digits = 2) => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1609.344).toFixed(digits)} mi`
 export const clock = (t: number) => `${Math.floor(t / 60)}:${(Math.floor(t * 100) / 100 % 60).toFixed(2).padStart(5, '0')}`

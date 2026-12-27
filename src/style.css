@@ -44,6 +44,10 @@ kbd + kbd:nth-child(2) { margin-left: 1px; }
 
 .row { display: flex; gap: 12px; align-items: stretch; }
 .row button:not(.go) { min-width: 110px; }
+.row button.icon, button.icon { min-width: 60px; padding: 0; display: grid; place-items: center; }
+.icon svg { width: 32px; stroke-width: 2.4; }
+.icon path:first-child { fill: currentColor; }
+.icon[aria-pressed=true] .off, .icon[aria-pressed=false] .on { display: none; }
 .garage { align-items: flex-start; padding-left: calc(5vw + var(--l)); }
 .garage form { display: grid; gap: 18px; padding: 20px 24px 22px; text-align: left; font: italic 800 26px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; }
 fieldset { display: flex; gap: 10px; border: 0; margin: 0; padding: 0; }
@@ -84,6 +88,7 @@ button.small { pointer-events: auto; right: calc(18px + var(--r)); top: calc(16p
 .pad.handbrake { right: calc(106px + var(--r)); bottom: calc(124px + var(--b)); height: 62px; }
 .pad.reset { left: calc(18px + var(--l)); bottom: calc(112px + var(--b)); width: 54px; height: 54px; }
 .pad.reset svg { width: 28px; }
+button.horn { right: calc(82px + var(--r)); }
 .touch .speed { bottom: auto; top: calc(108px + var(--t)); padding: .3em .7em; }
 .touch .speed b { font-size: 40px; }
 
@@ -101,11 +106,15 @@ button.small { pointer-events: auto; right: calc(18px + var(--r)); top: calc(16p
   .keys { font-size: 12px; }
   .times { left: calc(12px + var(--l)); top: calc(12px + var(--t)); }
   button.small { right: calc(12px + var(--r)); top: calc(12px + var(--t)); }
+  button.horn { right: calc(74px + var(--r)); }
+  .row { gap: 10px; }
+  .title .row .go { min-width: 0; padding: 0 1.1em; }
   .note { top: calc(104px + var(--t)); }
   .touch .speed { left: calc(12px + var(--l)); top: calc(104px + var(--t)); }
   .note { left: auto; right: calc(12px + var(--r)); translate: none; flex-direction: row-reverse; gap: 6px; }
   .big { top: 38%; }
 }
+@media (max-width: 360px) { .title .row button { font-size: 28px; min-width: 0; padding: 0 .6em; } }
 @media (max-height: 480px) {
   .title { gap: 10px; }
   .title h1 { width: min(46vw, 96vh); }

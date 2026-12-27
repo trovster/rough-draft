@@ -1,6 +1,6 @@
 import type { Corner, Pace } from '../sim/Notes'
 import type { Road } from '../sim/Road'
-import { clock, finish, PENALTY, START } from '../sim/Run'
+import { clock, distance, finish, PENALTY, START } from '../sim/Run'
 import type { Run } from '../sim/Run'
 import type { Livery } from './CarModel'
 import { COLOUR } from './Ink'
@@ -17,6 +17,8 @@ const PAINTS: Pace[] = ['green', 'yellow', 'orange', 'red']
 const WORDS: Record<Pace, string> = { green: 'Flat out', yellow: 'Lift', orange: 'Brake', red: 'Brake hard' }
 const pad = (control: Control, label: string, path: string) => `<button class="pad ${control}" data-control="${control}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`
 
+const SPEAKER = '<button class="plate icon" data-do="mute" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>'
+
 /** A stage from above, turned so that it starts off to the right. */
 function route(road: Road) {
   const x = [...road.z], y = [...road.x].map(v => -v), x0 = Math.min(...x), y0 = Math.min(...y), w = Math.max(...x) - x0, h = Math.max(...y) - y0, r = Math.max(w, h * 2) * 0.026, m = r * 1.8
@@ -24,7 +26,7 @@ function route(road: Road) {
   return `<svg viewBox="${x0 - m} ${y0 - m} ${w + m * 2} ${h + m * 2}" aria-hidden="true"><path d="M${x.map((v, i) => `${v.toFixed(0)} ${y[i].toFixed(0)}`).filter((_, i) => i % 3 === 0 || i === x.length - 1).join('L')}"/>${dot(0, COLOUR.green)}${dot(x.length - 1, COLOUR.red)}</svg>`
 }
 
-export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void }
+export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void; mute(): void }
 
 export class UI {
   private root: HTMLElement
@@ -40,11 +42,11 @@ export class UI {
     root.insertAdjacentHTML('beforeend', `
       <section class="screen title" aria-label="Rough Draft">
         <h1><img src="${import.meta.env.BASE_URL}assets/ui/logo.webp" width="1200" height="572" alt="Rough Draft: No perfect lines, only faster ones." /></h1>
-        <div class="row"><button class="plate go" data-do="stages">Drive</button><button class="plate" data-do="garage">Car</button></div>
-        <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road</p>
+        <div class="row"><button class="plate go" data-do="stages">Drive</button><button class="plate" data-do="garage">Car</button>${SPEAKER}</div>
+        <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road <kbd>H</kbd> horn</p>
       </section>
       <section class="screen stages" aria-label="Stages" hidden><h2>Stages</h2>
-        <div class="cards">${roads.map((road, i) => `<button class="plate card" data-stage="${i}">${route(road)}<b>${road.stage.name}</b><span>${((finish(road) - START) / 1000).toFixed(1)} km · ${road.stage.road.name}</span><span class="best"></span></button>`).join('')}</div>
+        <div class="cards">${roads.map((road, i) => `<button class="plate card" data-stage="${i}">${route(road)}<b>${road.stage.name}</b><span>${distance(finish(road) - START, 1)} · ${road.stage.road.name}</span><span class="best"></span></button>`).join('')}</div>
         <button class="plate" data-do="title">Back</button></section>
       <section class="screen garage" aria-label="Your car" hidden>
         <form class="plate">
@@ -59,18 +61,19 @@ export class UI {
         <div class="big" data-hud="big" role="status"></div>
         <button class="plate small pause" data-do="pause" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
         <div class="pads">
+          <button class="plate small horn" data-control="horn" aria-label="Horn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5zM20 9.5v5"/></svg></button>
           ${pad('left', 'Steer left', 'M15 4L6 12l9 8')}${pad('right', 'Steer right', 'M9 4l9 8-9 8')}
           ${pad('reset', 'Back on the road', 'M19 12a7 7 0 1 1-2.5-5.4M17 2.5v4.3h-4.3')}
           ${pad('handbrake', 'Handbrake', 'M12 6v6M12 16v.5M5 6a9 9 0 0 0 0 12M19 6a9 9 0 0 1 0 12')}${pad('brake', 'Brake and reverse', 'M12 4v15M5 13l7 7 7-7')}${pad('throttle', 'Go', 'M12 20V5M5 11l7-7 7 7')}
         </div>
       </div>
       <section class="screen paused" aria-label="Paused" hidden><h2>Paused</h2>
-        <button class="plate go" data-do="pause">Carry on</button><button class="plate" data-do="start">Start again</button><button class="plate" data-do="stages">Stages</button></section>
+        <button class="plate go" data-do="pause">Carry on</button><button class="plate" data-do="start">Start again</button><button class="plate" data-do="stages">Stages</button>${SPEAKER}</section>
       <section class="screen result" aria-label="Finished" hidden><h2></h2><p class="plate final"></p><p class="detail"></p>
         <button class="plate go" data-do="start">Another draft</button><button class="plate" data-do="stages">Stages</button></section>`)
     this.hud = Object.fromEntries([...root.querySelectorAll<HTMLElement>('[data-hud]')].map(e => [e.dataset.hud, e])) as UI['hud']
     root.querySelectorAll<HTMLElement>('[data-control]').forEach(e => input.bind(e, e.dataset.control as Control))
-    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage']() }))
+    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage' | 'mute']() }))
     this.form = root.querySelector('form')!
     this.form.addEventListener('change', () => { const f = new FormData(this.form); actions.paint({ colour: f.get('colour') as Pace, number: f.get('number') as string }) })
     this.form.addEventListener('submit', e => e.preventDefault())
@@ -85,6 +88,7 @@ export class UI {
     for (const s of ['title', 'stages', 'garage', 'paused', 'result']) this.root.querySelector<HTMLElement>(`.${s}.screen`)!.hidden = s !== name
   }
   title() { this.show('title') }
+  muted(muted: boolean) { this.root.querySelectorAll('[data-do=mute]').forEach(e => e.setAttribute('aria-pressed', String(!muted))) }
   garage({ colour, number }: Livery) {
     this.show('garage'); (this.form.elements.namedItem('colour') as RadioNodeList).value = colour; (this.form.elements.namedItem('number') as HTMLSelectElement).value = number
   }
@@ -110,7 +114,7 @@ export class UI {
 
   update(run: Run, next: { corner: Corner; distance: number; pace: Pace } | null) {
     const { hud, shown } = this, set = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text }
-    set(hud.time, clock(run.time)); set(hud.togo, run.toGo > 999 ? `${(run.toGo / 1000).toFixed(2)} km` : `${Math.round(run.toGo / 10) * 10} m`)
+    set(hud.time, clock(run.time)); set(hud.togo, distance(run.toGo))
     set(hud.speed, String(Math.round(run.car.speed * 2.237))); set(hud.gear, run.car.reversing ? 'R' : String(run.car.gear + 1))
     if (run.resets !== this.penalties) { this.penalties = run.resets; this.flash(`+${PENALTY} s`) }
     else if (run.state === 'countdown') set(hud.big, String(Math.ceil(run.countdown)))

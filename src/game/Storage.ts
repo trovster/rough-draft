@@ -10,6 +10,9 @@ export const saveBest = (stage: number, time: number) => write(`rd:best:${stage}
 export const loadStage = () => read('rd:stage')
 export const saveStage = (stage: number) => write('rd:stage', stage)
 
+export const loadMuted = () => read('rd:muted') === 1
+export const saveMuted = (muted: boolean) => write('rd:muted', +muted)
+
 const LIVERY = /^(green|yellow|orange|red) (\d\d)$/
 /** The colour and number of the car. */
 export function loadCar(): Livery {
