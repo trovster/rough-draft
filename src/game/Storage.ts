@@ -17,6 +17,8 @@ export const saveNight = (night: boolean) => write('rd:night', +night)
 
 export const loadMuted = () => read('rd:muted') === 1
 export const saveMuted = (muted: boolean) => write('rd:muted', +muted)
+export const loadCommentary = () => read('rd:voiceMuted') !== 1
+export const saveCommentary = (on: boolean) => write('rd:voiceMuted', +!on)
 
 // Older versions saved no model: there was only the Mini.
 const LIVERY = new RegExp(`^(green|yellow|orange|red) (\\d\\d)(?: (${Object.keys(CARS).join('|')}))?$`)

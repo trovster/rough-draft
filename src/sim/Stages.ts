@@ -34,6 +34,8 @@ const hills = (x: number, z: number) =>
   6 * Math.sin(x * 0.0093 + 1.2) * Math.cos(z * 0.0081 - 0.4) + 3.2 * Math.sin(x * 0.021 + z * 0.016) + 1.1 * Math.sin(x * 0.047 - z * 0.055 + 2)
 /** The sea is at height 0, on the right at the start of Monte Carlo. The town climbs up on the left, with mountains behind. */
 export const SHORE = -13
+/** Entrance and exit along the Monte Carlo road (m). */
+export const TUNNEL = [1118, 1222] as const
 
 /** A level field, `side` metres to the left of the start, with hills all round it. */
 const bowl = (side: number) => (x: number, z: number) => 0.18 * hills(x, z) + 34 * smooth(190, 440, Math.hypot(x - side, z - 100))

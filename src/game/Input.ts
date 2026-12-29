@@ -1,9 +1,9 @@
 import type { DriveInput } from '../sim/Vehicle'
 
-export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'reset' | 'pause' | 'horn' | 'mute'
+export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake' | 'reset' | 'pause' | 'horn' | 'mute' | 'commentary'
 const KEYS: Record<string, Control> = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'throttle', KeyW: 'throttle', ArrowDown: 'brake', KeyS: 'brake',
-  Space: 'handbrake', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyH: 'horn', KeyM: 'mute',
+  Space: 'handbrake', KeyR: 'reset', KeyP: 'pause', Escape: 'pause', KeyH: 'horn', KeyM: 'mute', KeyV: 'commentary',
 }
 
 /** Keys and fingers are separate sources, so letting go of one never lets go of another. */

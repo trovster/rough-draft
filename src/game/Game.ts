@@ -12,7 +12,7 @@ import { Ink } from './Ink'
 import { Input } from './Input'
 import { Dust, Marks, Scenery } from './Scenery'
 import { Sound } from './Sound'
-import { loadCar, loadMuted, loadNight, loadStage, saveCar, saveMuted, saveNight, saveStage } from './Storage'
+import { loadCar, loadCommentary, loadMuted, loadNight, loadStage, saveCar, saveCommentary, saveMuted, saveNight, saveStage } from './Storage'
 import { UI } from './UI'
 
 const DT = 1 / 120, SUN = new Vector3(-0.62, 0.8, 0.42).normalize()
@@ -40,7 +40,7 @@ export class Game {
   private marks = new Marks()
   private dust = new Dust()
   private input = new Input()
-  private sound = new Sound(loadMuted())
+  private sound = new Sound(loadMuted(), loadCommentary())
   private count = 0
   private sun = new DirectionalLight('#fff', 3)
   private renderer: WebGLRenderer
@@ -71,13 +71,14 @@ export class Game {
       pick: i => { this.load(i); this.start() },
       garage: () => { this.fresh(Infinity); this.parked = 0; this.ui.garage(loadCar()); this.ui.spinning(this.spin) },
       spin: () => { this.spin = !this.spin; this.ui.spinning(this.spin) }, turn: by => { if (this.parked !== null) this.parked += by },
-      paint: livery => { this.paint(livery); saveCar(livery) }, mute: () => this.mute(),
+      paint: livery => { this.paint(livery); saveCar(livery) }, mute: () => this.mute(), commentary: () => this.commentary(),
       time: night => { this.night = night; saveNight(night); this.ui.time(night) },
     })
-    this.ui.muted(this.sound.muted); this.ui.time(this.night)
+    this.ui.muted(this.sound.muted); this.ui.commentary(this.sound.commentary); this.ui.time(this.night)
     this.input.onPress = c => {
       if (c === 'pause') { if (this.playing) this.pause(); else if (this.parked !== null) this.title(); else this.ui.title() }
       if (c === 'mute') this.mute()
+      if (c === 'commentary') this.commentary()
       if (c === 'horn' && this.playing && !this.paused) this.sound.horn()
       if (c === 'reset' && this.playing && !this.paused) { this.run.recover(); this.snap = true }
     }
@@ -114,7 +115,8 @@ export class Game {
     this.car.dispose(); this.car = carModel(livery); this.model = livery.model; this.scene.add(this.car.root)
   }
   private mute() { const muted = !this.sound.muted; this.sound.mute(muted); this.ui.muted(muted); saveMuted(muted) }
-  start() { this.fresh(3); this.playing = true; this.ui.play(); this.sound.ignition() }
+  private commentary() { const on = !this.sound.commentary; this.sound.setCommentary(on); this.ui.commentary(on); saveCommentary(on) }
+  start() { this.fresh(3); this.playing = true; this.ui.play(); this.sound.ignition(this.road, this.scenery.corners) }
   title() { this.fresh(0); this.playing = false; this.ui.title() }
   pause() {
     if (this.run.state === 'finished') return

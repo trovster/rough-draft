@@ -3,6 +3,7 @@ import { STAGES } from './Stages'
 import type { Stage } from './Stages'
 
 export const STEP = 2 // metres between the points that a road is stored as
+export const CREST_WIDTH = 7.5
 const REACH = 18 // how far the road shapes the land around it (m)
 const CELL = 20, FIELD = 10, MARGIN = 320
 /** At a crossing the road climbs this much, and dips this much when it comes back underneath, over this distance (m). */
@@ -26,6 +27,7 @@ export class Road {
   readonly heading: Float64Array
   /** Curvature (1/m), positive to the right. */
   readonly curve: Float64Array
+  readonly crests: { at: number; height: number }[] = []
   readonly bounds = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity }
   private cells = new Map<number, number[]>()
   private far: { w: number; h: number; d: Float32Array }
@@ -45,10 +47,12 @@ export class Road {
     const { closed } = this, n = this.count = Math.floor(this.length / STEP) + +!closed
     let raw = new Float64Array(n), crest = new Float64Array(n), start = 0
     for (const [len, deg, height = 0] of stage.pieces) {
+      const at = start + len / 2
+      if (height) this.crests.push({ at, height })
       for (let i = 0; i < n; i++) {
         const s = i * STEP
         if (s >= start && s < start + len) raw[i] = deg * Math.PI / 180 / len
-        crest[i] += height * Math.exp(-(((s - start - len / 2) / 7.5) ** 2) / 2)
+        crest[i] += height * Math.exp(-(((s - at) / CREST_WIDTH) ** 2) / 2)
       }
       start += len
     }

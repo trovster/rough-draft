@@ -2,7 +2,7 @@ import { BoxGeometry, BufferAttribute, CircleGeometry, Color, ConeGeometry, Cyli
 import type { BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { random } from '../sim/maths'
-import { SHORE } from '../sim/Stages'
+import { SHORE, TUNNEL } from '../sim/Stages'
 import type { Stage } from '../sim/Stages'
 import { COLOUR, inkMaterial, mark } from './Ink'
 import { flat } from './Scenery'
@@ -136,7 +136,7 @@ function streetPaint(scenery: Scenery) {
   scenery.paint(Array.from({ length: Math.floor(road.length / 9) }, (_, i) => [i * 9 + 2, i * 9 + 5, 0.07, -0.07]), white)
 }
 
-const TUNNEL = [1118, 1222], CASINO = 606
+const CASINO = 606
 function monteCarlo(scenery: Scenery) {
   const { road, corners } = scenery, wall = road.stage.wall!, r = random(12), land = plots(scenery), painted = inkMaterial({ painted: true, id: 0 }), end = road.length
   const ground = (x: number, z: number) => road.heightAt(x, z)

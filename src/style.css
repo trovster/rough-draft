@@ -48,7 +48,7 @@ button.card { display: flex; flex-direction: column; align-items: flex-start; ga
 .title { --sign: min(560px, 88vw, 110vh); align-items: flex-start; justify-content: flex-end; pointer-events: none; gap: 16px; padding-left: calc(4vw + var(--l)); padding-bottom: calc(5vh + var(--b)); }
 .title > * { pointer-events: auto; }
 .title h1 { margin: 0; width: var(--sign); }
-.title .row { width: calc(var(--sign) * .98); margin: 0 calc(var(--sign) * .01); } /* the picture has a narrow clear edge */
+.title .row { width: calc(var(--sign) * .98); margin: 0 calc(var(--sign) * .01); container-type: inline-size; gap: clamp(7px, var(--sign) * .025, 12px); } /* the picture has a narrow clear edge */
 .title img { display: block; width: 100%; height: auto; }
 .title .go { flex: 1; min-width: 0; padding: 0; font-size: 36px; min-height: 68px; }
 .keys { margin: 0; background: #f6f3ead9; padding: 4px 8px; font-size: 14px; }
@@ -151,9 +151,14 @@ button.horn { right: calc(82px + var(--r)); }
   .time label { min-height: 36px; padding: 0 9px; }
   .time span { display: none; }
 }
-@media (max-width: 360px) { .title .row button { font-size: 28px; } .stages h2 { font-size: 30px; } .time label { padding: 0 7px; } .times span { font-size: 14px; } }
+@container (max-width: 370px) {
+  .title .row button { font-size: 28px; }
+  .title .row button.icon { min-width: 48px; }
+  .title .row button:not(.go, .icon) { min-width: 0; padding: 0 .5em; }
+}
+@media (max-width: 360px) { .stages h2 { font-size: 30px; } .time label { padding: 0 7px; } .times span { font-size: 14px; } }
 @media (max-height: 480px) {
-  .title { --sign: min(46vw, 96vh); gap: 10px; }
+  .title { --sign: max(285px, min(46vw, 96vh)); gap: 10px; }
   .screen { flex-flow: row wrap; align-content: center; }
   .title.screen { flex-flow: column nowrap; align-content: normal; }
   .screen h2, .final, .detail { flex-basis: 100%; }

@@ -19,6 +19,7 @@ const WORDS: Record<Pace, string> = { green: 'Flat out', yellow: 'Lift', orange:
 const pad = (control: Control, label: string, path: string) => `<button class="pad ${control}" data-control="${control}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`
 
 const SPEAKER = '<button class="plate icon" data-do="mute" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L13 19V5L7.5 9.5z"/><path class="on" d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>'
+const HEADSET = '<button class="plate icon" data-do="commentary" aria-label="Co-driver" title="Co-driver (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h3v6H3zM18 11h3v6h-3z"/><path d="M3 12v-1a9 9 0 0 1 18 0v5q0 5-6 5h-3"/><path class="off" d="M3 3l18 18"/></svg></button>'
 
 const SPIN = '<button class="plate icon" data-do="spin" aria-label="Turn the car round"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="off" d="M8 5v14l11-7z"/><path class="on" d="M8 5v14M16 5v14"/></svg></button>'
 
@@ -33,7 +34,7 @@ function route(road: Road) {
   return `<svg viewBox="${x0 - m} ${y0 - m} ${w + m * 2} ${h + m * 2}" aria-hidden="true"><path d="M${points.filter((_, i) => i % 3 === 0 || i === x.length - 1).join('L')}${road.closed ? 'z' : ''}"/>${bridge ? `<path class="gap" d="M${over}"/><path d="M${over}"/>` : dot(x.length - 1, COLOUR.red)}${dot(0, COLOUR.green)}</svg>`
 }
 
-export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void; mute(): void; time(night: boolean): void; spin(): void; turn(by: number): void }
+export interface Actions { start(): void; title(): void; pause(): void; stages(): void; pick(stage: number): void; garage(): void; paint(livery: Livery): void; mute(): void; commentary(): void; time(night: boolean): void; spin(): void; turn(by: number): void }
 
 export class UI {
   private root: HTMLElement
@@ -53,7 +54,7 @@ export class UI {
     root.insertAdjacentHTML('beforeend', `
       <section class="screen title" aria-label="Rough Draft">
         <h1><img src="${import.meta.env.BASE_URL}assets/ui/logo.webp" width="1200" height="572" alt="Rough Draft: No perfect lines, only faster ones." /></h1>
-        <div class="row">${SPEAKER}<button class="plate" data-do="garage">Car</button><button class="plate go" data-do="stages">Drive</button></div>
+        <div class="row">${SPEAKER}${HEADSET}<button class="plate" data-do="garage">Car</button><button class="plate go" data-do="stages">Drive</button></div>
         <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road <kbd>H</kbd> horn</p>
       </section>
       <section class="screen stages" aria-label="Stages" hidden><h2>Stages</h2>
@@ -81,12 +82,12 @@ export class UI {
         </div>
       </div>
       <section class="screen paused" aria-label="Paused" hidden><h2>Paused</h2>
-        <button class="plate go" data-do="pause">Carry on</button><button class="plate" data-do="start">Start again</button><button class="plate" data-do="stages">Stages</button>${SPEAKER}</section>
+        <button class="plate go" data-do="pause">Carry on</button><button class="plate" data-do="start">Start again</button><button class="plate" data-do="stages">Stages</button><div class="row">${SPEAKER}${HEADSET}</div></section>
       <section class="screen result" aria-label="Finished" hidden><h2></h2><p class="plate final"></p><p class="detail"></p>
         <button class="plate go" data-do="start">Another draft</button><button class="plate" data-do="stages">Stages</button></section>`)
     this.hud = Object.fromEntries([...root.querySelectorAll<HTMLElement>('[data-hud]')].map(e => [e.dataset.hud, e])) as UI['hud']
     root.querySelectorAll<HTMLElement>('[data-control]').forEach(e => input.bind(e, e.dataset.control as Control))
-    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage' | 'mute' | 'spin']() }))
+    root.querySelectorAll<HTMLElement>('[data-do]').forEach(e => e.addEventListener('click', () => { e.blur(); actions[e.dataset.do as 'start' | 'title' | 'pause' | 'stages' | 'garage' | 'mute' | 'commentary' | 'spin']() }))
     this.form = root.querySelector('form')!
     this.form.addEventListener('change', () => { const f = new FormData(this.form); actions.paint({ model: f.get('model') as Model, colour: f.get('colour') as Pace, number: f.get('number') as string }) })
     this.form.addEventListener('submit', e => e.preventDefault())
@@ -107,6 +108,7 @@ export class UI {
   }
   title() { this.show('title') }
   muted(muted: boolean) { this.root.querySelectorAll('[data-do=mute]').forEach(e => e.setAttribute('aria-pressed', String(!muted))) }
+  commentary(on: boolean) { this.root.querySelectorAll('[data-do=commentary]').forEach(e => e.setAttribute('aria-pressed', String(on))) }
   spinning(on: boolean) { this.root.querySelector('[data-do=spin]')!.setAttribute('aria-pressed', String(on)) }
   time(night: boolean) {
     this.night = night; document.body.dataset.time = night ? 'night' : 'day'

@@ -7,7 +7,8 @@ export interface Corner { start: number; end: number; turn: number; radius: numb
 
 export const PULL = 3.4, TOP = 36
 /** Cornering that a good driver holds on this road, and braking (m/s²). */
-const cornering = (road: Road) => road.stage.road.grip * 0.72 * 9.81, braking = (road: Road) => road.stage.road.grip * 5.26
+const cornering = (road: Road) => road.stage.road.grip * 0.72 * 9.81
+export const braking = (road: Road) => road.stage.road.grip * 5.26
 
 /** The fastest speed at every point of the road that still leaves room to brake for whatever is ahead. */
 export function paceNotes(road: Road) {

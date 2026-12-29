@@ -1,4 +1,8 @@
+import { CoDriver } from '../sim/CoDriver'
+import type { Phrase } from '../sim/CoDriver'
 import { clamp } from '../sim/maths'
+import type { Corner } from '../sim/Notes'
+import type { Road } from '../sim/Road'
 import type { Run } from '../sim/Run'
 import gravel from './sounds/gravel.wav'
 import high from './sounds/high.wav'
@@ -7,11 +11,23 @@ import idle from './sounds/idle.wav'
 import impact from './sounds/impact.mp3'
 import low from './sounds/low.wav'
 import mid from './sounds/mid.wav'
+import pacenotes from './sounds/pacenotes.mp3'
 import skid from './sounds/skid.wav'
 import start from './sounds/start.mp3'
 
 const FILES = { idle, low, mid, high, gravel, skid, start, horn, impact }
 type Name = keyof typeof FILES
+
+/** Start and end in seconds within the one recording. Each cut includes a little silence at both ends. */
+export const CALLS: Record<Phrase, [number, number]> = {
+  '1-left': [0, 1.02], '2-left': [1.10, 2.10], '3-left': [2.18, 3.12], '4-left': [3.20, 4.20],
+  '5-left': [4.28, 5.26], '6-left': [5.34, 6.38], 'square-left': [6.46, 7.63], 'hairpin-left': [7.71, 8.85],
+  '1-right': [8.93, 9.91], '2-right': [9.99, 11.05], '3-right': [11.13, 12.31], '4-right': [12.39, 13.35],
+  '5-right': [13.43, 14.40], '6-right': [14.48, 15.55], 'square-right': [15.63, 16.80], 'hairpin-right': [16.88, 18.10],
+  'crest': [18.18, 19.17], 'over-crest': [19.25, 20.21], 'jump': [20.29, 20.75], 'big-jump': [20.83, 21.73],
+  'over-bridge': [21.81, 23.02], 'under-bridge': [23.10, 24.25], 'tunnel': [24.33, 25.54],
+  'final-lap': [25.62, 26.57], 'finish': [26.65, 27.64],
+}
 /** A loop has this much of its other end before and after it (s), because decoding a file can smear its edges. */
 export const EDGE = 0.05
 /** The engine was recorded at these revs. Each loop is a whole number of cycles, and they all start at the same point of one. */
@@ -29,8 +45,13 @@ export class Sound {
   private ctx?: AudioContext
   private buffers = new Map<string, AudioBuffer>()
   private master!: GainNode
-  /** Everything but the beeps, which are silent in the menus. */
+  /** Engine and road sounds dip under the co-driver. */
   private drive!: GainNode
+  private recording = fetch(pacenotes).then(r => r.arrayBuffer()).catch(() => undefined)
+  private voice?: AudioBuffer
+  private speaking?: AudioBufferSourceNode
+  private notes?: CoDriver
+  commentary: boolean
   private motor!: GainNode
   private tone!: BiquadFilterNode
   private grit!: BiquadFilterNode
@@ -41,8 +62,8 @@ export class Sound {
   private on = false
   muted: boolean
 
-  constructor(muted: boolean) {
-    this.muted = muted
+  constructor(muted: boolean, commentary = true) {
+    this.muted = muted; this.commentary = commentary
     for (const f of this.files) f.catch(() => {}) // without its sounds the game still plays
     for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, () => this.wake(), true)
     addEventListener('visibilitychange', () => { if (document.hidden) void this.ctx?.suspend(); else void this.ctx?.resume() })
@@ -60,6 +81,8 @@ export class Sound {
     const noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), data = noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
     loop('wind', noise, filter('lowpass', 420, this.drive), 0)
+    // Load independently so a missing recording can't silence the engine or delay its start.
+    void this.recording.then(async bytes => { if (bytes) this.voice = await ctx.decodeAudioData(bytes) }).catch(() => {})
     void Promise.all(this.files.map(async f => { const [name, bytes] = await f; this.buffers.set(name, await ctx.decodeAudioData(bytes)) })).then(() => {
       const when = ctx.currentTime + 0.05 // together, so that the engine's loops stay in step
       for (const [name] of ENGINE) loop(name, this.buffers.get(name)!, this.tone, when)
@@ -67,9 +90,37 @@ export class Sound {
     }).catch(() => {})
   }
 
-  mute(muted: boolean) { this.muted = muted; if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.02) }
+  mute(muted: boolean) {
+    this.muted = muted
+    if (muted) this.stopCall()
+    if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.02)
+  }
+  setCommentary(on: boolean) { this.commentary = on; if (!on) this.stopCall() }
   /** Only while driving, not in the menus. */
-  active(on: boolean) { if (on === this.on || !this.ctx) return; this.on = on; this.drive.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.06) }
+  active(on: boolean) {
+    if (on === this.on || !this.ctx) return
+    this.on = on
+    if (!on) this.stopCall()
+    this.drive.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.06)
+  }
+
+  private stopCall() {
+    if (!this.speaking) return
+    this.speaking.onended = null; this.speaking.stop(); this.speaking.disconnect(); this.speaking = undefined
+    if (this.on) this.drive.gain.setTargetAtTime(1, this.ctx!.currentTime, 0.08)
+  }
+  private readNotes({ state, s, car }: Run) {
+    const { ctx, voice } = this
+    if (state !== 'driving') { this.stopCall(); return }
+    if (ctx?.state !== 'running' || !this.on || this.muted || !this.commentary || !voice || this.speaking || car.reversing) return
+    const phrase = this.notes?.next(s, car.speed)
+    if (!phrase) return
+    const [from, to] = CALLS[phrase], source = this.speaking = ctx.createBufferSource()
+    source.buffer = voice; source.connect(this.master)
+    this.drive.gain.setTargetAtTime(0.42, ctx.currentTime, 0.025)
+    source.onended = () => this.stopCall()
+    source.start(0, from, to - from)
+  }
 
   private play(name: Name, level: number, rate = 1, hz = 20000) {
     const { ctx } = this, buffer = this.buffers.get(name)
@@ -80,7 +131,10 @@ export class Sound {
     return s
   }
   /** The starter motor turns, then the engine takes over from the recording. */
-  ignition() { this.starter?.stop(); this.starter = this.play('start', 0.6); this.began = this.ctx?.currentTime ?? 0 }
+  ignition(road: Road, corners: Corner[]) {
+    this.stopCall(); this.notes = new CoDriver(road, corners)
+    this.starter?.stop(); this.starter = this.play('start', 0.6); this.began = this.ctx?.currentTime ?? 0
+  }
   horn() { this.play('horn', 0.6) }
   /** Into a tree, a barrier or a board (m/s). Scraping along something hits it at every step, so that only knocks now and then. */
   hit(speed: number) { if (this.ready(0.14)) this.play('impact', clamp(speed * 0.07, 0.08, 0.6), 0.85 + Math.random() * 0.3) }
@@ -96,8 +150,9 @@ export class Sound {
   }
 
   /** Once a frame. */
-  update({ car, road, state }: Run, throttle: number) {
-    const { ctx, loops } = this
+  update(run: Run, throttle: number) {
+    this.readNotes(run)
+    const { ctx, loops } = this, { car, road, state } = run
     if (!ctx || !loops.has('idle')) return
     const t = ctx.currentTime, to = (p: AudioParam, value: number, time = 0.04) => p.setTargetAtTime(value, t, time), set = (name: string, gain: number, rate = 1) => { const l = loops.get(name)!; to(l.gain, gain); to(l.rate, rate, 0.02) }
     const pull = state === 'driving' ? throttle : 0, speed = car.speed, down = car.wheels.filter(w => w.grounded), loose = down.filter(w => w.surface!.dust > 0).length / 4
