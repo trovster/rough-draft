@@ -55,7 +55,7 @@ export class UI {
       <section class="screen title" aria-label="Rough Draft">
         <h1><img src="${import.meta.env.BASE_URL}assets/ui/logo.webp" width="1200" height="572" alt="Rough Draft: No perfect lines, only faster ones." /></h1>
         <div class="row">${SPEAKER}${HEADSET}<button class="plate" data-do="garage">Car</button><button class="plate go" data-do="stages">Drive</button></div>
-        <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>R</kbd> back on the road <kbd>H</kbd> horn</p>
+        <p class="keys"><kbd>←</kbd><kbd>→</kbd> steer <kbd>↑</kbd> go <kbd>↓</kbd> brake <kbd>Space</kbd> handbrake <kbd>H</kbd> horn <kbd>R</kbd> back on the road</p>
       </section>
       <section class="screen stages" aria-label="Stages" hidden><h2>Stages</h2>
         <div class="plate time" role="radiogroup" aria-label="Time of day"><label><input type="radio" name="time" value="day">${SUN}<span>Day</span></label><label><input type="radio" name="time" value="night">${MOON}<span>Night</span></label></div>
